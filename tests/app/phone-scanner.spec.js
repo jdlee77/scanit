@@ -31,7 +31,7 @@ test.describe("on a computer", () => {
   test("link a phone by its QR code; its scans open the computer's Item form", async ({ page, context }) => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
-    await page.getByRole("link", { name: /^Radio Cache 3/ }).click();
+    await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
     await page.getByRole("button", { name: "Scan" }).click();
     await expect(page.getByRole("region", { name: "Phone scanner" })).toContainText("Scanning with your phone");
     await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
@@ -52,7 +52,7 @@ test.describe("on a computer", () => {
   test("the phone fills in and saves each Item, seeing the computer's refusals, without touching the computer", async ({ page, context }) => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
-    await page.getByRole("link", { name: /^Radio Cache 3/ }).click();
+    await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
     const phoneForm = phone.getByRole("form", { name: "The computer's form" });
     await phoneForm.getByRole("button", { name: "Scan" }).click();
     await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
@@ -87,7 +87,7 @@ test.describe("on a computer", () => {
   test("unlinking from the computer tells the phone, and the computer goes back to its own camera", async ({ page, context }) => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
-    await page.getByRole("link", { name: /^Radio Cache 3/ }).click();
+    await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
     await page.getByRole("button", { name: "Scan" }).click();
     await page.getByRole("button", { name: "Use this computer's camera instead" }).click();
     await expect(page.getByRole("status")).toContainText("using this computer's camera");

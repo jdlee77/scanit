@@ -12,6 +12,7 @@ import { startOffline, keepStoredData, UPDATING } from "./offline.js";
 import { homeScreenPrompt } from "./install-prompt.js";
 import { tourScreen, tourOffer, madeBy } from "./tour.js";
 import { phoneScanner } from "./phone-scanner.js";
+import { createFrame } from "./layout.js";
 
 const main = document.querySelector("main");
 
@@ -19,8 +20,7 @@ let store;
 let record;
 let scanner;
 let phones; // the Phone scanner (see phone-scanner.js)
-// PROTOTYPE (remove with prototype/ui-variants/): design looks shown when the address has ?variant=.
-let variantHook = null;
+let frame; // the band (phone) or sidebar (computer) around every screen (see layout.js)
 // While adding Items to a Kit: { kitId, by: "scan" | "typing", pending, lastItemId }.
 // pending: the Serial waiting in the Item form ({ raw, format, at } for a read; { raw: "" } when
 // typing), or null while the camera is looking. lastItemId: the Item saved last, marked in the scan list.
@@ -59,10 +59,7 @@ async function start() {
     backLink: () => el("a", { href: "#", class: "back" }, "All Kits"),
   });
   scanner = phones.scanner; // the camera, or a linked phone standing in for it
-  if (new URLSearchParams(location.search).has("variant")) {
-    try { variantHook = (await import("../prototype/ui-variants/variants.js")).startVariants({ record: () => record, appName: "scanit" }); }
-    catch (error) { console.error(error); }
-  }
+  frame = createFrame();
   addEventListener("hashchange", () => {
     stopAdding();
     render(nextNotice && { notice: nextNotice });
@@ -102,7 +99,17 @@ function render(message) {
   main.replaceChildren(...screen);
   main.querySelector("[autofocus]")?.focus();
   phones.afterRender();
-  variantHook?.(main);
+  frame.update(main, {
+    appName: "scanit",
+    groupsHeading: "Kits",
+    groups: record.kits().map(kit => ({ href: kitLink(kit), name: kit.name, count: kit.items.length })),
+    places: [
+      { href: "#phone", label: phones.isLinked() ? "Phone scanner · linked" : "Phone scanner" },
+      { href: "#export", label: "Export" },
+      { href: "#help", label: "Help" },
+      { href: "#settings", label: "Settings" },
+    ],
+  });
 }
 
 function kitListScreen(message) {

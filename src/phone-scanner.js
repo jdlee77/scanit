@@ -455,7 +455,7 @@ export function phoneScanner(ctx) {
     return [
       el("h2", {}, "Phone scanner"),
       el("p", { class: "small" }, "Optional: use a phone as the scanner for a computer (or a tablet) running this app. "
-        + "The computer keeps the records; the phone only scans. Both need internet; the same Wi-Fi works best."),
+        + "The computer keeps the records; the phone scans, and fills in and saves each one. Both need internet; the same Wi-Fi works best."),
       el("div", { class: "file-actions" },
         el("a", { href: "#phone-scan", class: "button secondary" }, "Scan a computer's code"),
         el("a", { href: "#phone", class: "button secondary" }, "Show a linking code")),
