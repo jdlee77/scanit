@@ -64,6 +64,10 @@ test.describe("on a computer", () => {
     await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
     await expect(phone.locator(".sent")).toHaveText("Saved ✓");
     await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
+    // The computer lists what's been scanned, newest first, the last one marked.
+    const list = page.getByRole("region", { name: "Items in Radio Cache 3" });
+    await expect(list.getByRole("heading")).toHaveText("Radio Cache 3 · 1 Item");
+    await expect(list.locator("li.latest")).toContainText(CODE.text);
 
     // The same Serial again: the computer's refusal shows on the phone, with what was typed kept.
     await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
@@ -73,6 +77,8 @@ test.describe("on a computer", () => {
     await phoneForm.getByRole("textbox", { name: "Serial" }).fill("K9P2207732");
     await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
     await expect(phone.locator(".sent")).toHaveText("Saved ✓");
+    await expect(list.locator(".serial")).toHaveText(["K9P2207732", CODE.text]);
+    await expect(list.locator("li.latest")).toContainText("K9P2207732");
 
     await page.getByRole("button", { name: "Back to Kit" }).click();
     await expect(page.locator(".items .serial")).toHaveText([CODE.text, "K9P2207732"]);

@@ -196,3 +196,23 @@ test("a Serial trimmed from the read keeps its code format; one replaced by hand
   await expect(items.nth(1)).toContainText("RADIO-SERIAL-77");
   await expect(items.nth(1)).toContainText("Typed in");
 });
+
+test("two quick taps on the Item form's save buttons save both, without breaking", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await createKit(page, "Quick");
+  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await serialBox(page).fill("QUICK-1");
+  // Save, then (before the screen changes) a new Serial and Save & type next, as a fast double tap might.
+  await page.evaluate(() => {
+    const [next, save] = [...document.querySelectorAll(".stack-form .buttons button")];
+    save.click();
+    document.querySelector("#item-serial").value = "QUICK-2";
+    next.click();
+  });
+  await page.goto("/#");
+  await page.locator(".kits a").filter({ hasText: "Quick" }).click();
+  await expect(page.locator(".items .serial")).toHaveText(["QUICK-1", "QUICK-2"]);
+  expect(errors).toEqual([]);
+});

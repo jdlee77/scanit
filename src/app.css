@@ -50,6 +50,11 @@ ul, ol { list-style: none; padding: 0; margin: 0; }
 .serial { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 .count, .items .when { color: var(--muted); white-space: nowrap; font-size: 0.9rem; }
 .items li a { flex-wrap: wrap; }
+/* While a phone scans for the computer: the list under the phone panel, the last one saved marked. */
+.scan-list { margin-top: 1.5rem; }
+.scan-list h2 { margin-bottom: 0.5rem; }
+.items li.latest a { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.latest-tag { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.75rem; font-weight: 700; }
 .error { color: var(--error); font-weight: 600; }
 .hidden { display: none; }
 
