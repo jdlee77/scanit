@@ -41,7 +41,7 @@
 
   <h2>Tests</h2>
   <div class="tests">
-    <button id="t1">1 · The app's way now (any back camera, then 2× zoom)</button>
+    <button id="t1">1 · The app's way now (box hidden while starting, any back camera, 2× zoom)</button>
     <button id="t2" class="primary">2 · Camera 0, facing back, 1.0× zoom (the proposed default)</button>
     <button id="t3">3 · Started 2 seconds after the tap (like the Phone scanner)</button>
     <button id="t4">4 · Same as 3, with the video properly muted (the suspected fix)</button>
@@ -112,7 +112,7 @@ function stop() {
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-async function open(name, constraints, { muteProperly = true, zoom = null } = {}) {
+async function open(name, constraints, { muteProperly = true, zoom = null, hiddenWhileStarting = false } = {}) {
   stop();
   await wait(500); // phones need a moment between closing and reopening
   test = name;
@@ -129,6 +129,8 @@ async function open(name, constraints, { muteProperly = true, zoom = null } = {}
   // The app makes its video with setAttribute("muted"), which doesn't actually mute it; test that too.
   video.muted = muteProperly;
   if (!muteProperly) { video.removeAttribute("muted"); video.setAttribute("muted", ""); }
+  // The app starts the picture while its camera box is still hidden, and shows the box afterwards.
+  if (hiddenWhileStarting) video.hidden = true;
   video.srcObject = stream;
   try {
     await video.play();
@@ -146,6 +148,10 @@ async function open(name, constraints, { muteProperly = true, zoom = null } = {}
     if (zoom != null) await setZoom(Math.min(Math.max(zoom, caps.zoom.min), caps.zoom.max));
     else showZoom();
   }
+  if (hiddenWhileStarting) { video.hidden = false; log("Camera box shown after starting (the app's order)"); }
+  const started = track;
+  setTimeout(() => track === started && log(`2 s later: picture ${video.paused ? "PAUSED" : "playing"} · ${video.videoWidth}×${video.videoHeight} · ${video.videoWidth ? "showing frames" : "NO FRAMES (black box)"}`,
+    !video.paused && video.videoWidth ? "ok" : "bad"), 2000);
   await listCameras();
   $("cam").value = s.deviceId ?? "";
   log(`Cameras: ${cameras.map((c, i) => `[${i}] ${c.label || "(no name)"}`).join(" · ")}`);
@@ -213,7 +219,7 @@ async function startReading() {
 
 // ---- The tests ------------------------------------------------------------------------
 const HD = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-$("t1").addEventListener("click", () => open("Test 1, the app's way now", { facingMode: { ideal: "environment" }, ...HD }, { muteProperly: false, zoom: 2 }));
+$("t1").addEventListener("click", () => open("Test 1, the app's way now", { facingMode: { ideal: "environment" }, ...HD }, { muteProperly: false, zoom: 2, hiddenWhileStarting: true }));
 $("t2").addEventListener("click", async () => {
   // Labels only appear once permission is given: ask with any back camera first if needed.
   let list = cameras.length && cameras[0].label ? cameras : null;

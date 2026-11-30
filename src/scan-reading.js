@@ -82,6 +82,15 @@ export const STRATEGIES = [
 ];
 
 /**
+ * The camera to start with: Android's main back camera, "camera 0, facing back" (Chrome names it
+ * "camera2 0, facing back"). Asking only for "a back camera" can give a wide-angle or zoom lens that
+ * can't focus up close. null when there's no such camera (iPhones), so the phone's own choice stands.
+ */
+export function startingCamera(cameras) {
+  return cameras.find(c => /\b0\b/.test(c.label) && /facing back/i.test(c.label)) ?? null;
+}
+
+/**
  * iPhones with several back lenses list "virtual" cameras that switch to the
  * close-up lens on their own; those are best for small labels.
  */
