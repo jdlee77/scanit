@@ -1,7 +1,8 @@
 // Phone scanner link: lets a phone be a computer's scanner (see "Phone scanner" and "Link" in
 // CONTEXT.md, and the decision record in docs/adr). The computer shows a one-time linking code; the
 // phone scans it, and the two connect directly (WebRTC), introduced by PeerJS's free public server.
-// Only scans and short status messages pass between them.
+// Only scans, short status messages, and the form a scan opened on the computer (so the phone can
+// fill it in and press its buttons) pass between them.
 //
 // This file is identical in jdlee77/scanit and jdlee77/shelfit: change it in one, copy it to the other.
 // It knows nothing about Kits, Books or screens; the caller passes in what to do with a scan.
@@ -59,14 +60,17 @@ const linkId = (app, code) => `${app}-link-${code}`;
  * The computer's side. Listens for one phone with this code, for lifetimeMs.
  * onScan(read) handles a scan from the phone and resolves to { ok, text } to show on the phone.
  * onStatus(status, detail) reports each change. setTarget(label) tells the phone where its scans
- * are going ("Box 1"), or null when the computer isn't on a scanning screen.
+ * are going ("Box 1"), or null when the computer isn't on a scanning screen. setForm(form) shows the
+ * phone the form open on the computer (any plain data), or null; onPress(press) gets what the phone
+ * did with it: { formId, key, values }.
  */
-export function hostLink({ app, code, transport = defaultTransport(), onScan, onStatus = () => {}, options = {} }) {
+export function hostLink({ app, code, transport = defaultTransport(), onScan, onPress = () => {}, onStatus = () => {}, options = {} }) {
   const o = { ...DEFAULTS, ...options };
   let status;
   let phoneId = null; // the one phone allowed to link (and to reconnect)
   let conn = null;
   let target = null;
+  let form = null;
   let lastHeard = 0;
   let expiry, giveUp, heartbeat;
   const setStatus = (next, detail) => { status = next; onStatus(next, detail); };
@@ -95,6 +99,7 @@ export function hostLink({ app, code, transport = defaultTransport(), onScan, on
         startHeartbeat();
         setStatus(LINKED);
         conn.send({ type: "target", label: target });
+        conn.send({ type: "form", form });
         return;
       }
       if (incoming !== conn) return;
@@ -104,6 +109,9 @@ export function hostLink({ app, code, transport = defaultTransport(), onScan, on
         try { reply = await onScan({ raw: message.raw, format: message.format, at: message.at }); }
         catch (error) { console.error(error); reply = { ok: false, text: "The computer couldn't take that scan." }; }
         incoming.send({ type: "answer", id: message.id, ...reply });
+      } else if (message?.type === "press") {
+        try { onPress({ formId: message.formId, key: message.key, values: message.values ?? {} }); }
+        catch (error) { console.error(error); }
       } else if (message?.type === "bye") {
         lost(true);
       }
@@ -150,6 +158,11 @@ export function hostLink({ app, code, transport = defaultTransport(), onScan, on
       target = label;
       if (status === LINKED) try { conn.send({ type: "target", label }); } catch { /* reconnecting */ }
     },
+    setForm(next) {
+      if (JSON.stringify(next ?? null) === JSON.stringify(form)) return;
+      form = next ?? null;
+      if (status === LINKED) try { conn.send({ type: "form", form }); } catch { /* reconnecting */ }
+    },
     /** Unlink: tell the phone, then close everything. */
     stop() {
       if (status === LINKED) try { conn.send({ type: "bye" }); } catch { /* gone already */ }
@@ -162,9 +175,10 @@ export function hostLink({ app, code, transport = defaultTransport(), onScan, on
 
 /**
  * The phone's side. Connects to the computer showing this code. send(read) passes a scan to the
- * computer and resolves to its answer { ok, text }. onTarget(label) reports where scans are going.
+ * computer and resolves to its answer { ok, text }. onTarget(label) reports where scans are going;
+ * onForm(form) the form open on the computer, or null. press(formId, key, values) acts on that form.
  */
-export function phoneLink({ app, code, transport = defaultTransport(), onStatus = () => {}, onTarget = () => {}, options = {} }) {
+export function phoneLink({ app, code, transport = defaultTransport(), onStatus = () => {}, onTarget = () => {}, onForm = () => {}, options = {} }) {
   const o = { ...DEFAULTS, ...options };
   const me = newLinkCode() + newLinkCode();
   let status;
@@ -188,6 +202,7 @@ export function phoneLink({ app, code, transport = defaultTransport(), onStatus 
       c.onMessage(message => {
         lastHeard = Date.now();
         if (message?.type === "target") onTarget(message.label ?? null);
+        else if (message?.type === "form") onForm(message.form ?? null);
         else if (message?.type === "answer") { waiting.get(message.id)?.({ ok: Boolean(message.ok), text: message.text ?? "" }); waiting.delete(message.id); }
         else if (message?.type === "busy") { finish(FAILED, "Another phone is already linked to that computer."); }
         else if (message?.type === "bye") { finish(DISCONNECTED, "The computer unlinked this phone."); }
@@ -250,6 +265,11 @@ export function phoneLink({ app, code, transport = defaultTransport(), onStatus 
         try { conn.send({ type: "scan", id, raw: read.raw, format: read.format, at: read.at }); }
         catch { waiting.delete(id); resolve({ ok: false, text: "Not sent: the link dropped." }); }
       });
+    },
+    /** Press a button (key) on the computer's form, after filling it in with values. false if not sent. */
+    press(formId, key, values) {
+      if (status !== LINKED || !conn) return false;
+      try { conn.send({ type: "press", formId, key, values }); return true; } catch { return false; }
     },
     /** Unlink: tell the computer, then close. */
     stop() {

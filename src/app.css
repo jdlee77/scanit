@@ -199,6 +199,8 @@ a.small-button { min-height: 2.4rem; padding: 0.35rem 0.8rem; font-size: 0.9rem;
 .phone-panel.hit { background: color-mix(in srgb, var(--accent) 25%, var(--card)); transition: none; }
 .phone-panel-title { font-weight: 700; font-size: 1.1rem; margin: 0; }
 .phone-panel .small { margin: 0; }
+.phone-form-area { display: contents; } /* the part of a screen a Phone scanner fills in; no layout of its own */
+.phone-form h2 { margin-bottom: 0; }
 .use-phone { width: 100%; margin: 0 0 0.75rem; }
 .phone-bar { font-weight: 600; }
 .sent { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
