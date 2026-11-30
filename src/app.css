@@ -210,3 +210,67 @@ a.small-button { min-height: 2.4rem; padding: 0.35rem 0.8rem; font-size: 0.9rem;
 .use-phone { width: 100%; margin: 0 0 0.75rem; }
 .phone-bar { font-weight: 600; }
 .sent { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+
+/* ---- Frame (see layout.js) --------------------------------------------------------
+   Phone: a coloured band with the app's name and the screen's links, the page on cards.
+   Computer (a wide screen with a mouse): a sidebar with every Kit or Collection and the
+   app's places, Kits as tiles, tips in a column on the right. */
+.band {
+  position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: var(--accent); color: var(--accent-ink);
+}
+.band a { color: inherit; text-decoration: none; font-weight: 600; padding: 0.35rem 0; }
+.band .brand { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; }
+.band .back::before { content: "‹ "; }
+.band nav { display: flex; gap: 1.1rem; font-size: 0.95rem; }
+.side { display: none; }
+main > nav.top, main > a.back { display: none; }
+main { padding-top: 1rem; }
+h1 { font-size: 1.9rem; letter-spacing: -0.02em; }
+.add, .stack-form, .scanner, .phone-panel, .scan-list {
+  background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.scanner .viewer { border-radius: 0.75rem; }
+.kits li a, .items li a { border-radius: 0.9rem; padding: 1rem 1.1rem; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+button.scan, button.export, .secondary.wide { border-radius: 999px; }
+button.scan { min-height: 3.6rem; font-size: 1.15rem; }
+/* Tips (the tour offer, the home-screen prompt, the export reminder): compact, so the list comes first. */
+main > aside, main > .reminder { font-size: 0.9rem; padding: 0.6rem 0.8rem; margin: 0.4rem 0; border-radius: 0.7rem; }
+main > aside p { margin: 0 0 0.4rem; }
+main > aside .small { display: none; }
+main > aside button, main > aside a.button { min-height: 0; padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+
+@media (min-width: 900px) and (pointer: fine) {
+  .band { display: none; }
+  .side {
+    display: flex; flex-direction: column; gap: 1.2rem; position: fixed; inset: 0 auto 0 0; width: 17rem; overflow: auto;
+    padding: 1.2rem 1rem; background: var(--card); border-right: 1px solid var(--line);
+  }
+  .side a { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.7rem; border-radius: 0.5rem;
+    color: var(--ink); text-decoration: none; }
+  .side a:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .side a[aria-current] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 700; }
+  .side .brand { font-size: 1.3rem; font-weight: 800; color: var(--accent); }
+  .side-head { margin: 0 0.7rem 0.3rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .side-name { overflow-wrap: anywhere; min-width: 0; }
+  .side-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .side-empty { margin: 0 0.7rem; color: var(--muted); }
+  .side-places { margin-top: auto; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+  main { margin-left: 17rem; max-width: 72rem; padding: 2rem 2.5rem 4rem; }
+  main > a.back { display: inline-block; }
+  main > nav.top.split { display: flex; }
+  /* Kits as tiles, the count large. */
+  .kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem; overflow: hidden; }
+  .kits li a { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 8rem; margin: 0; padding: 1rem; }
+  .kits .count { order: -1; font-size: 1.4rem; line-height: 1.2; font-weight: 800; color: var(--ink); white-space: normal; }
+  .kits .status { font-size: 0.8rem; }
+  /* Tips in a column on the right; everything else beside them. */
+  main > aside, main > .reminder { float: right; clear: right; width: 16rem; margin: 0 0 1rem 2rem; }
+  .add, .export { overflow: hidden; }
+  /* Forms and the camera at a comfortable width, with their buttons in a row. */
+  .stack-form, .scanner, .phone-panel { max-width: 44rem; }
+  .stack-form .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .stack-form .buttons > * { flex: 0 1 auto; width: auto; }
+}

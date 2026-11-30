@@ -26,7 +26,7 @@ export const TOUR_STEPS = [
     intro: "Fields are the details you record for every Item besides its Serial, such as Make, Model or Condition. "
       + "Set them up once in Settings and every Kit uses them.",
     points: [
-      "On the Kit list, tap Settings (top right). Type a name under New Field, then tap Add Field.",
+      "On the Kit list, tap Settings (top right on a phone; in the sidebar on a computer). Type a name under New Field, then tap Add Field.",
       "Use ↑ and ↓ to set the order. The Item form and the Export show Fields in this order.",
       "Rename or remove a Field any time. Removing one also removes its values from saved Items.",
     ],
