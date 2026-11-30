@@ -22,6 +22,18 @@ const refused = reason => ({ outcome: REFUSED, reason });
 const done = extra => ({ outcome: DONE, ...extra });
 const listOf = names => new Intl.ListFormat("en", { type: "conjunction" }).format(names);
 
+// ---- Checking a dataset's shape (it may come from a file) ---------------------------
+const isText = v => typeof v === "string";
+const isOptional = (v, check) => v === undefined || check(v);
+const isTextMap = v => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isText);
+const isItem = i => i && isText(i.id) && isText(i.serial) && cleanText(i.serial) && isText(i.scannedAt)
+  && isOptional(i.format, isText) && isOptional(i.values, isTextMap);
+const isKit = k => k && isText(k.id) && isText(k.name) && cleanText(k.name) && isText(k.createdAt)
+  && isOptional(k.notes, isText) && Array.isArray(k.items) && k.items.every(isItem);
+const isField = f => f && isText(f.id) && isText(f.name) && Array.isArray(f.picks) && f.picks.every(isText);
+/** Whether doc is a whole record, as toJSON gives it. */
+const isDataset = doc => doc && Array.isArray(doc.kits) && doc.kits.every(isKit) && Array.isArray(doc.fields) && doc.fields.every(isField);
+
 export class KitRecord {
   #kits;
   #fields; // [{ id, name, picks: [value] }], in Settings order
@@ -286,6 +298,67 @@ export class KitRecord {
       for (const value of picks) if (this.#addPick(field, value)) added.values++;
     }
     return done({ added });
+  }
+
+  // ---- Dataset -----------------------------------------------------------------
+
+  /**
+   * Check a loaded dataset (every Kit, Item, Field and Pick list, as toJSON gives them) before it's
+   * added or used to replace this record. { outcome: "done", kits, items } (counts) or "refused".
+   */
+  static checkDataset(doc) {
+    if (!isDataset(doc)) return refused("That isn't a scanit dataset file, or it's damaged.");
+    return done({ kits: doc.kits.length, items: doc.kits.reduce((n, k) => n + k.items.length, 0) });
+  }
+
+  /**
+   * Add a checked dataset to this record: its Kits are added as new Kits (one whose name is
+   * already used gets "(imported)" after it), with their Items and Notes but not their Export
+   * marks; its Fields are matched by name, and missing Fields and Pick list values are added.
+   * Nothing here is removed. { outcome: "done", kits, items, fields } (counts added) or "refused".
+   */
+  addDataset(doc) {
+    const check = KitRecord.checkDataset(doc);
+    if (check.outcome === REFUSED) return check;
+    // Their Field ids -> ours, adding Fields we don't have.
+    const fieldIds = {};
+    let fields = 0;
+    for (const theirs of doc.fields) {
+      const name = cleanText(theirs.name);
+      if (!name) continue;
+      let mine = this.#fields.find(f => sameText(f.name, name));
+      if (!mine) {
+        mine = { id: newId(), name, picks: [] };
+        this.#fields.push(mine);
+        this.#markAllChanged();
+        fields++;
+      }
+      for (const value of theirs.picks) this.#addPick(mine, value);
+      fieldIds[theirs.id] = mine.id;
+    }
+    for (const kit of doc.kits) {
+      this.#kits.push({
+        id: newId(), name: this.#importedName(cleanText(kit.name)), createdAt: kit.createdAt,
+        ...(cleanText(kit.notes) && { notes: cleanText(kit.notes) }),
+        items: kit.items.map(item => {
+          const values = {};
+          for (const [id, value] of Object.entries(item.values ?? {})) if (fieldIds[id] && cleanText(value)) values[fieldIds[id]] = cleanText(value);
+          this.#growPickLists(values);
+          return { id: newId(), serial: item.serial, scannedAt: item.scannedAt, ...(item.format && { format: item.format }), values };
+        }),
+      });
+    }
+    return done({ kits: check.kits, items: check.items, fields });
+  }
+
+  /** A Kit name not already used: the name itself, else "name (imported)", "name (imported 2)"... */
+  #importedName(name) {
+    const used = n => this.#kits.some(k => sameText(k.name, n));
+    if (!used(name)) return name;
+    for (let i = 1; ; i++) {
+      const candidate = `${name} (imported${i > 1 ? ` ${i}` : ""})`;
+      if (!used(candidate)) return candidate;
+    }
   }
 
   // ---- Inside ------------------------------------------------------------------

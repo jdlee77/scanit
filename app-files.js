@@ -4,7 +4,7 @@
 // Written by `npm run stamp`: don't edit by hand. Run it after changing, adding or removing any
 // app file. APP_VERSION is a fingerprint of all of them; a new one is how phones learn there's a
 // new version. A test fails if this file is out of date.
-self.APP_VERSION = "c36f1fd8705a";
+self.APP_VERSION = "e02a13afe00b";
 self.APP_FILES = [
   "index.html",
   "manifest.webmanifest",
@@ -14,6 +14,8 @@ self.APP_FILES = [
   "icons/icon-maskable-512.png",
   "src/app.css",
   "src/app.js",
+  "src/dataset-file.js",
+  "src/dataset-screen.js",
   "src/dom.js",
   "src/export-builder.js",
   "src/files.js",

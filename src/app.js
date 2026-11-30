@@ -13,6 +13,7 @@ import { homeScreenPrompt } from "./install-prompt.js";
 import { tourScreen, tourOffer, madeBy } from "./tour.js";
 import { phoneScanner } from "./phone-scanner.js";
 import { createFrame } from "./layout.js";
+import { datasetSection, saveDatasetButton } from "./dataset-screen.js";
 
 const main = document.querySelector("main");
 
@@ -88,7 +89,8 @@ function render(message) {
   const phoneScreen = phones.screenFor(location.hash, message);
   const screen = phoneScreen ? phoneScreen
     : tourStep ? tourScreen(Number(tourStep[1] ?? 1))
-    : location.hash === "#settings" ? settingsScreen({ record, save, render, message, phoneSection: phones.settingsSection() })
+    : location.hash === "#settings" ? settingsScreen({ record, save, render, message, phoneSection: phones.settingsSection(),
+      datasetSection: datasetSection({ record: () => record, save, render, replace: replaceRecord }) })
     : location.hash === "#export" ? exportScreen(message)
     : !kit ? kitListScreen(message)
     : page === "details" ? kitDetailsScreen(kit, message)
@@ -217,6 +219,10 @@ function exportScreen(message) {
       + "Share menu, to send it by email, Teams, Drive and so on. Where Share isn't available, it downloads."),
     messageLine(message),
     kits.length ? form : el("p", { class: "empty" }, "No Kits to export yet."),
+    el("h2", {}, "Dataset file"),
+    el("p", { class: "small" }, "To share your Kits with someone who uses scanit, or move them to another device, "
+      + "save a dataset file: every Kit, Item, Field and Pick list in one small .json file. They load it in Settings."),
+    ...saveDatasetButton({ record: () => record, render }),
   ];
 }
 
@@ -563,6 +569,15 @@ function scanTarget() {
 function stopAdding() {
   adding = null;
   scanner?.stop();
+}
+
+/** Use another Kit record instead of this one (a dataset file replacing everything): true once saved. */
+async function replaceRecord(next) {
+  const before = record;
+  record = next;
+  if (await save()) return true;
+  record = before;
+  return false;
 }
 
 async function save() {
