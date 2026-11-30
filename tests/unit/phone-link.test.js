@@ -19,11 +19,12 @@ const waitFor = async (check, ms = 2000) => {
 /** A computer showing a code and a phone linking to it; resolves once both say linked. */
 async function linked({ onScan = async () => ({ ok: true, text: "Sent" }) } = {}) {
   const code = newLinkCode();
-  const seen = { host: [], phone: [], targets: [], scans: [] };
+  const seen = { host: [], phone: [], targets: [], scans: [], forms: [], presses: [] };
   const host = hostLink({ app: "test", code, transport: broadcastTransport(), options: fast,
-    onStatus: s => seen.host.push(s), onScan: read => { seen.scans.push(read); return onScan(read); } });
+    onStatus: s => seen.host.push(s), onScan: read => { seen.scans.push(read); return onScan(read); },
+    onPress: press => seen.presses.push(press) });
   const phone = phoneLink({ app: "test", code, transport: broadcastTransport(), options: fast,
-    onStatus: s => seen.phone.push(s), onTarget: label => seen.targets.push(label) });
+    onStatus: s => seen.phone.push(s), onTarget: label => seen.targets.push(label), onForm: form => seen.forms.push(form) });
   await waitFor(() => host.status() === "linked" && phone.status() === "linked");
   return { code, host, phone, seen };
 }
@@ -122,4 +123,25 @@ test("when the computer is gone for good, the phone gives up after the reconnect
   await waitFor(() => phone.status() === "disconnected", 5000);
   assert.deepEqual(await phone.send({ raw: "x" }), { ok: false, text: "Not sent: not linked." });
   host.stop();
+});
+
+test("the computer shows the phone its form; the phone's button press comes back with what was typed", async () => {
+  const { host, phone, seen } = await linked();
+  await waitFor(() => seen.forms.length === 1);
+  assert.equal(seen.forms[0], null, "no form open when linked");
+  const form = { id: 1, items: [{ kind: "input", key: 0, label: "Condition", value: "" }, { kind: "button", key: 1, label: "Save" }] };
+  host.setForm(form);
+  host.setForm(structuredClone(form)); // unchanged: not sent again
+  await waitFor(() => seen.forms.length === 2);
+  assert.deepEqual(seen.forms[1], form);
+  assert.equal(phone.press(1, 1, { 0: "Good" }), true);
+  await waitFor(() => seen.presses.length === 1);
+  assert.deepEqual(seen.presses[0], { formId: 1, key: 1, values: { 0: "Good" } });
+  host.setForm(null);
+  await waitFor(() => seen.forms.length === 3);
+  assert.equal(seen.forms[2], null);
+  assert.equal(seen.forms.length, 3);
+  host.stop();
+  await waitFor(() => phone.status() === "disconnected");
+  assert.equal(phone.press(1, 1, {}), false, "nothing is sent once unlinked");
 });

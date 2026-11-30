@@ -32,7 +32,7 @@ _Avoid_: dropdown, options
 The Fields and their Pick lists. Settings can be saved to and loaded from a Settings file; Kits are not part of Settings.
 
 **Phone scanner**:
-A phone linked to a computer running scanit, used only as its camera: each code it reads is sent to the computer, which records it as if it had read it itself. While linked, the phone keeps nothing and its own records aren't touched. Optional: each device also works on its own.
+A phone linked to a computer running scanit, used as its camera and its keypad: each code it reads is sent to the computer, which records it as if it had read it itself, and the form that opens on the computer is shown on the phone to fill in and save there. While linked, the phone keeps nothing and its own records aren't touched. Optional: each device also works on its own.
 _Avoid_: remote, paired phone, client, companion
 
 **Link**:

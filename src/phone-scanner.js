@@ -1,6 +1,7 @@
 // Phone scanner screens: linking a phone to this computer (the QR code and the link's status),
 // the panel that stands in for the camera while a phone is scanning, and the phone's own side
-// (scanning a computer's code, then scanning for it). The link itself is phone-link.js.
+// (scanning a computer's code, then scanning for it, and filling in on the phone the form each scan
+// opens on the computer). The link itself is phone-link.js.
 //
 // This file is identical in jdlee77/scanit and jdlee77/shelfit: change it in one, copy it to the other.
 // The app passes in everything app-specific (ctx).
@@ -19,13 +20,21 @@ import { el, messageLine } from "./dom.js";
  *   Box 1" or "lending to Sam", or null),
  *   notReady() (what to tell the phone when target() is null), render(message), backLink() (an element)
  * }
- * Returns { scanner, screenFor, onRead, afterRender, topBarLink, useMyPhoneButton, settingsSection, isLinked }.
+ * Returns { scanner, screenFor, onRead, afterRender, topBarLink, useMyPhoneButton, settingsSection, isLinked, formArea }.
  * Use the returned scanner in place of the app's own: while a phone is linked it shows the phone
  * panel instead of the camera, and doesn't turn the computer's camera on.
+ *
+ * formArea(...children) wraps the part of a screen a linked phone can fill in and press (a new
+ * Item's form, a Collection's Scan button). The phone is shown its headings, notes, boxes, Pick
+ * lists and buttons; a button pressed there fills in the computer's boxes with what was typed on
+ * the phone and then presses the same button on the computer, so every rule and question is the app's own.
  */
 export function phoneScanner(ctx) {
   let host = null; // this device's link, as the computer: { link, code, url, status, detail, lastScan }
-  let phone = null; // this device's link, as the phone scanner: { link, code, status, detail, target, lastAnswer }
+  // this device's link, as the phone scanner: { link, code, status, detail, target, lastAnswer, form, edits, pressed, focus }
+  // form: the computer's form shown here, or null; edits: what's been typed into it here, by key;
+  // pressed: the label of the button pressed and not yet answered; focus: the box to focus after redrawing.
+  let phone = null;
   let codeReader = null; // a scanner for reading a computer's QR code, made when first needed
   const hash = () => location.hash;
 
@@ -57,6 +66,7 @@ export function phoneScanner(ctx) {
         await ctx.deliver(read);
         return { ok: true, text: `Sent ${read.raw}` };
       },
+      onPress: pressOnComputer,
     });
   }
 
@@ -141,16 +151,100 @@ export function phoneScanner(ctx) {
     stop() { ctx.scanner.stop(); },
   };
 
-  /** After every screen is drawn: tell the phone where its scans go now. */
-  function afterRender() {
-    if (isLinked()) host.link.setTarget(ctx.target());
+  // ---- The form a phone fills in (the computer's side) ---------------------------------
+
+  const formIds = new WeakMap(); // each form area drawn -> its number, so a press meant for an old one is ignored
+  let nextFormId = 1;
+  let watcher = null, watchTimer = null;
+
+  /** The open form area as plain data for the phone ({ id, items }), and the elements its keys stand for. */
+  function readForm() {
+    const root = document.querySelector("[data-phone-form]");
+    if (!root) return null;
+    if (!formIds.has(root)) formIds.set(root, nextFormId++);
+    const items = [], controls = [];
+    collect(root, items, controls);
+    return { id: formIds.get(root), items, controls };
   }
+
+  function collect(node, items, controls) {
+    for (const child of node.children) {
+      if (child.hidden) continue;
+      const tag = child.tagName;
+      const add = item => items.push({ ...item, key: controls.push(child) - 1 });
+      if (child.matches(".choices")) {
+        const box = items.at(-1);
+        if (box?.kind === "input") box.picks = child.dataset.picks ? JSON.parse(child.dataset.picks) : [];
+      } else if (child.matches("label, nav, a.back")) {
+        continue;
+      } else if (/^H[1-6]$/.test(tag)) {
+        items.push({ kind: "heading", text: child.textContent.trim() });
+      } else if (tag === "P") {
+        const text = child.textContent.trim();
+        if (text) items.push({ kind: "text", text, tone: ["error", "notice", "note", "meta", "small"].find(t => child.classList.contains(t)) ?? "" });
+      } else if (tag === "TEXTAREA" || tag === "INPUT" && !["checkbox", "radio", "hidden", "file", "submit", "button"].includes(child.type)) {
+        add({ kind: "input", label: labelOf(child), value: child.value, multiline: tag === "TEXTAREA", inputmode: child.getAttribute("inputmode") ?? "" });
+      } else if (tag === "SELECT") {
+        add({ kind: "select", label: labelOf(child), value: child.value, options: [...child.options].map(o => ({ value: o.value, text: o.textContent })) });
+      } else if (tag === "BUTTON" || child.matches("a.button")) {
+        add({ kind: "button", label: child.textContent.trim(), primary: !child.classList.contains("secondary"), danger: child.classList.contains("danger") });
+      } else {
+        collect(child, items, controls);
+      }
+    }
+  }
+  const labelOf = control => (control.id && document.querySelector(`label[for="${CSS.escape(control.id)}"]`)?.textContent.trim())
+    || control.getAttribute("aria-label") || "";
+
+  /** Show the phone the form open now (or none). Sent only when something the phone would see changed. */
+  function sendForm() {
+    if (!isLinked()) return;
+    const form = readForm();
+    host.link.setForm(form && { id: form.id, items: form.items });
+  }
+
+  /** The phone pressed a button on its copy of the form: fill in the computer's form, then press it here. */
+  function pressOnComputer({ formId, key, values }) {
+    const form = readForm();
+    if (!form || form.id !== formId) return; // the computer moved on; the phone gets the new screen anyway
+    for (const [k, value] of Object.entries(values)) {
+      const control = form.controls[k];
+      if (!control || !/^(INPUT|TEXTAREA|SELECT)$/.test(control.tagName) || control.value === value) continue;
+      control.value = value;
+      control.dispatchEvent(new Event(control.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+    }
+    const button = form.controls[key];
+    if (button && (button.tagName === "BUTTON" || button.tagName === "A")) button.click();
+  }
+
+  /** While linked, notice the form changing by itself (a Lookup filling in the title, a "Save anyway?" question). */
+  function watchForm() {
+    if (watcher || typeof MutationObserver === "undefined") return;
+    watcher = new MutationObserver(() => {
+      clearTimeout(watchTimer);
+      watchTimer = setTimeout(sendForm, 50);
+    });
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }
+
+  /** After every screen is drawn: tell the phone where its scans go now, and what form is open. */
+  function afterRender() {
+    if (isLinked()) {
+      host.link.setTarget(ctx.target());
+      sendForm();
+      watchForm();
+    }
+    restorePhoneFocus();
+  }
+
+  /** The part of a screen a linked phone can fill in and press. */
+  const formArea = (...children) => el("div", { class: "phone-form-area", "data-phone-form": "" }, ...children);
 
   // ---- The phone's side ---------------------------------------------------------------
 
   function startPhone(code) {
     phone?.link.stop();
-    phone = { code, status: CONNECTING, detail: "", target: null, lastAnswer: null };
+    phone = { code, status: CONNECTING, detail: "", target: null, lastAnswer: null, form: null, edits: {}, pressed: null, focus: null };
     const mine = phone;
     phone.link = phoneLink({
       app: ctx.app, code,
@@ -159,15 +253,110 @@ export function phoneScanner(ctx) {
         Object.assign(phone, { status, detail: detail ?? "" });
         if (hash() !== `#phone/${code}`) return;
         ctx.render();
-        if (status === LINKED) ctx.scanner.scan();
-        else ctx.scanner.stop();
+        cameraOnOrOff();
       },
       onTarget(label) {
         if (phone !== mine) return;
         phone.target = label;
         if (hash() === `#phone/${code}`) ctx.render();
       },
+      onForm(form) {
+        if (phone !== mine) return;
+        const before = phone.form;
+        if (form?.id !== before?.id) phone.edits = {};
+        // A button pressed here closed the form: it was taken (a refusal or question would keep it open).
+        if (!form && before && phone.pressed) phone.lastAnswer = { ok: true, text: /^save/i.test(phone.pressed) ? "Saved" : "Done" };
+        else if (form && form.id !== before?.id && phone.pressed) phone.lastAnswer = null;
+        phone.pressed = null;
+        phone.form = form;
+        if (hash() !== `#phone/${code}`) return;
+        const active = document.activeElement;
+        if (active?.dataset?.key !== undefined) phone.focus = { key: active.dataset.key, start: active.selectionStart, end: active.selectionEnd };
+        ctx.render();
+        cameraOnOrOff();
+      },
     });
+  }
+
+  /** The camera runs while linked with no form to fill in; a form on screen takes its place. */
+  function cameraOnOrOff() {
+    if (phone?.status === LINKED && !phone.form) ctx.scanner.scan();
+    else ctx.scanner.stop();
+  }
+
+  function restorePhoneFocus() {
+    const focus = phone?.focus;
+    if (!focus) return;
+    phone.focus = null;
+    const box = document.querySelector(`.phone-form [data-key="${focus.key}"]`);
+    if (!box) return;
+    box.focus();
+    try { box.setSelectionRange(focus.start, focus.end); } catch { /* not a text box */ }
+  }
+
+  /** The computer's form, on the phone: typed into here, then sent with the button pressed. */
+  function phoneFormElement() {
+    const form = phone.form;
+    const valueOf = item => phone.edits[item.key] ?? item.value;
+    const values = () => Object.fromEntries(form.items.filter(i => i.kind === "input" || i.kind === "select").map(i => [i.key, valueOf(i)]));
+    const press = item => {
+      if (phone.pressed) return;
+      if (!phone.link.press(form.id, item.key, values())) {
+        phone.lastAnswer = { ok: false, text: "Not sent: reconnecting to the computer. Try again once linked." };
+        return ctx.render();
+      }
+      phone.pressed = item.label;
+      ctx.render();
+    };
+    const submitWith = form.items.find(i => i.kind === "button" && i.primary);
+    const nodes = [];
+    let buttons = null; // buttons next to each other share a row
+    for (const item of form.items) {
+      if (item.kind !== "button") buttons = null;
+      const id = `phone-form-${item.key}`;
+      if (item.kind === "heading") nodes.push(el("h2", {}, item.text));
+      else if (item.kind === "text") nodes.push(el("p", { class: item.tone, ...{ error: { role: "alert" }, notice: { role: "status" } }[item.tone] }, item.text));
+      else if (item.kind === "input") {
+        const box = el(item.multiline ? "textarea" : "input", {
+          id, "data-key": String(item.key), autocomplete: "off", ...(item.inputmode && { inputmode: item.inputmode }),
+          ...(item.multiline && { rows: "2" }), ...(!item.multiline && { enterkeyhint: "next" }),
+        });
+        box.value = valueOf(item);
+        const choices = el("div", { class: "choices", role: "group", "aria-label": `${item.label} choices` });
+        const showChoices = () => {
+          const typed = box.value.trim().toLocaleLowerCase();
+          choices.replaceChildren(...(item.picks ?? [])
+            .filter(p => p.toLocaleLowerCase().includes(typed) && p.toLocaleLowerCase() !== typed)
+            .map(pick => {
+              const choice = el("button", { type: "button", class: "choice" }, pick);
+              choice.addEventListener("click", () => { box.value = pick; phone.edits[item.key] = pick; showChoices(); });
+              return choice;
+            }));
+        };
+        box.addEventListener("input", () => { phone.edits[item.key] = box.value; showChoices(); });
+        showChoices();
+        nodes.push(el("div", { class: "field-input" }, el("label", { for: id }, item.label), box, item.picks ? choices : ""));
+      } else if (item.kind === "select") {
+        const select = el("select", { id, "data-key": String(item.key) },
+          ...item.options.map(o => el("option", { value: o.value }, o.text)));
+        select.value = valueOf(item);
+        select.addEventListener("change", () => { phone.edits[item.key] = select.value; });
+        nodes.push(el("label", { for: id }, item.label), select);
+      } else if (item.kind === "button") {
+        const button = el("button", {
+          type: item === submitWith ? "submit" : "button",
+          class: [item.primary ? "" : "secondary", item.danger ? "danger" : ""].join(" ").trim(),
+        }, item.label);
+        button.disabled = Boolean(phone.pressed);
+        if (item !== submitWith) button.addEventListener("click", () => press(item));
+        if (!buttons) { buttons = el("div", { class: "buttons" }); nodes.push(buttons); }
+        buttons.append(button);
+      }
+    }
+    const element = el("form", { class: "stack-form phone-form", "aria-label": "The computer's form" }, ...nodes,
+      phone.pressed ? el("p", { class: "small", role: "status" }, `${phone.pressed}: sent to the computer…`) : "");
+    element.addEventListener("submit", event => { event.preventDefault(); if (submitWith) press(submitWith); });
+    return element;
   }
 
   /** The phone, linked as a scanner: the camera, where scans are going, and what happened to the last one. */
@@ -177,7 +366,7 @@ export function phoneScanner(ctx) {
     stop.addEventListener("click", () => { phone.link.stop(); phone = null; ctx.scanner.stop(); location.hash = "#"; });
     const bar = {
       [CONNECTING]: "Linking to the computer…",
-      [LINKED]: `Linked to computer · ${phone.target ?? ctx.notReady()}`,
+      [LINKED]: phone.form ? "Linked to computer" : `Linked to computer · ${phone.target ?? ctx.notReady()}`,
       [RECONNECTING]: "Reconnecting to the computer… Scans aren't sent until it's back.",
     }[phone.status];
     const ended = [FAILED, DISCONNECTED].includes(phone.status);
@@ -188,9 +377,9 @@ export function phoneScanner(ctx) {
         : el("p", { class: phone.status === LINKED ? "notice phone-bar" : "note phone-bar", role: "status" }, bar),
       answer ? el("p", { class: answer.ok ? "notice sent" : "error", role: answer.ok ? "status" : "alert" },
         answer.ok ? `${answer.text} ✓` : answer.text) : "",
-      ended ? "" : ctx.scanner.element,
+      ended ? "" : phone.form ? phoneFormElement() : ctx.scanner.element,
       el("div", { class: "buttons stack-form" }, ended ? el("a", { href: "#", class: "button" }, "Back to this app") : stop),
-      el("p", { class: "small" }, "While linked, this phone only scans for the computer. Nothing is saved on this phone."),
+      el("p", { class: "small" }, "While linked, this phone scans and fills in for the computer. Everything is saved on the computer, not this phone."),
     ];
   }
 
@@ -226,11 +415,12 @@ export function phoneScanner(ctx) {
   /** A code read by the app's camera: sent to the computer when this phone is linked as its scanner. */
   async function onRead(read) {
     if (!phone || !hash().startsWith("#phone/")) return false;
+    if (phone.form) return true; // a form is being filled in: the camera is off, so this was read just before
     const answer = await phone.link.send(read);
     if (!phone) return true;
     phone.lastAnswer = answer;
     ctx.render();
-    if (phone.status === LINKED) ctx.scanner.scan();
+    cameraOnOrOff();
     return true;
   }
 
@@ -272,5 +462,5 @@ export function phoneScanner(ctx) {
     ];
   }
 
-  return { scanner, screenFor, onRead, afterRender, topBarLink, useMyPhoneButton, settingsSection, isLinked };
+  return { scanner, screenFor, onRead, afterRender, topBarLink, useMyPhoneButton, settingsSection, isLinked, formArea };
 }

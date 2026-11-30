@@ -228,12 +228,13 @@ function kitScreen(kit, message) {
     el("nav", { class: "top split" },
       el("a", { href: "#", class: "back" }, "All Kits"),
       el("a", { href: `${kitLink(kit)}/details` }, "Edit Kit")),
-    el("h1", {}, kit.name),
-    el("p", { class: "meta" }, `Created ${formatDate(kit.createdAt)} · ${plural(kit.items.length, "Item")}`),
-    kit.notes ? el("p", { class: "kit-notes" }, kit.notes) : "",
-    messageLine(message),
-    scanButton,
-    typeButton,
+    phones.formArea(
+      el("h1", {}, kit.name),
+      el("p", { class: "meta" }, `Created ${formatDate(kit.createdAt)} · ${plural(kit.items.length, "Item")}`),
+      kit.notes ? el("p", { class: "kit-notes" }, kit.notes) : "",
+      messageLine(message),
+      scanButton,
+      typeButton),
     items,
   ];
 }
@@ -281,14 +282,14 @@ function itemFormScreen(kit, pending, message) {
     `This ${formatName(pending.format)} is probably a product code, not a serial number: every unit of a product `
     + "has the same one. If the label also has a serial number, scan or type that instead.");
 
-  return [
+  return [phones.formArea(
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "New Item"),
     pending.format ? el("p", { class: "meta" }, readFrom(pending.format)) : "",
     messageLine(message),
     product || "",
     form.element,
-  ];
+  )];
 }
 
 /** Change or delete a saved Item. There's no moving: delete it here and scan it into the other Kit. */
@@ -457,6 +458,7 @@ function fieldInput(field, value) {
   const input = el("input", { id, autocomplete: "off", enterkeyhint: "next" });
   input.value = value;
   const choices = el("div", { class: "choices", role: "group", "aria-label": `${field.name} choices` });
+  choices.dataset.picks = JSON.stringify(record.matchingPicks(field.id, "")); // the whole Pick list, for a Phone scanner
   function showChoices() {
     choices.replaceChildren(...record.matchingPicks(field.id, input.value).map(pick => {
       const button = el("button", { type: "button", class: "choice" }, pick);

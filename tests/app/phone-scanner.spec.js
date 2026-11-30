@@ -43,9 +43,39 @@ test.describe("on a computer", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("listitem").filter({ hasText: CODE.text })).toBeVisible();
 
-    // Back on the Kit, not scanning: the phone is told, and nothing is saved.
+    // Back on the Kit, not scanning: the phone offers the Kit's Scan button instead of its camera.
+    const phoneForm = phone.getByRole("form", { name: "The computer's form" });
+    await expect(phoneForm.getByRole("heading", { name: "Radio Cache 3" })).toBeVisible();
+    await expect(phone.getByRole("region", { name: "Camera" })).toHaveCount(0);
+  });
+
+  test("the phone fills in and saves each Item, seeing the computer's refusals, without touching the computer", async ({ page, context }) => {
+    const phone = await computerAndPhone(page, context);
+    await page.getByRole("link", { name: "All Kits" }).click();
+    await page.getByRole("link", { name: /^Radio Cache 3/ }).click();
+    const phoneForm = phone.getByRole("form", { name: "The computer's form" });
+    await phoneForm.getByRole("button", { name: "Scan" }).click();
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
+
+    // A scan opens the New Item form on the phone too; saved from there, the phone scans the next.
     await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
-    await expect(phone.getByRole("alert")).toContainText("Open a Kit on the computer and tap Scan.");
+    await expect(phoneForm.getByRole("heading", { name: "New Item" })).toBeVisible();
+    await expect(phoneForm.getByRole("textbox", { name: "Serial" })).toHaveValue(CODE.text);
+    await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
+    await expect(phone.locator(".sent")).toHaveText("Saved ✓");
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
+
+    // The same Serial again: the computer's refusal shows on the phone, with what was typed kept.
+    await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
+    await expect(phoneForm.getByRole("textbox", { name: "Serial" })).toHaveValue(CODE.text);
+    await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
+    await expect(phoneForm.getByRole("alert")).toContainText("is already in this Kit");
+    await phoneForm.getByRole("textbox", { name: "Serial" }).fill("K9P2207732");
+    await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
+    await expect(phone.locator(".sent")).toHaveText("Saved ✓");
+
+    await page.getByRole("button", { name: "Back to Kit" }).click();
+    await expect(page.locator(".items .serial")).toHaveText([CODE.text, "K9P2207732"]);
   });
 
   test("unlinking from the computer tells the phone, and the computer goes back to its own camera", async ({ page, context }) => {
