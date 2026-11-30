@@ -44,7 +44,10 @@ self.addEventListener("message", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== location.origin) return;
+  // Pages that aren't the app (such as a test page under prototype/) come from the web as they are.
+  if (url.pathname.includes("/prototype/")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     // Any page address (scanit's screens are all one page) opens the saved index.html.

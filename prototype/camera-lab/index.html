@@ -1,257 +1,185 @@
 <!doctype html>
 <!--
-  PROTOTYPE: throwaway camera test page, not part of scanit.
-  Question: why doesn't the camera scan on Jon's phone, and does "camera 0, facing back" at 1.0x zoom work?
-  Open it on the phone at https://jdlee77.github.io/scanit/prototype/camera-lab/ , run the tests, tap Copy report.
-  Not listed in app-files.js, so the app never caches it. Delete once the verdict is recorded.
+  PROTOTYPE: throwaway camera test page, not part of scanit (rebuilt, version 2).
+  Question: which camera does Chrome give scanit on Jon's Android phone, what are the cameras called,
+  and does each one show a picture at 1.0x zoom?
+  https://jdlee77.github.io/scanit/prototype/camera-lab/  ·  Delete once the verdict is recorded.
+  Plain script, no modules or libraries, so it runs on any phone browser.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Camera Lab</title>
-<script src="../../vendor/zxing-wasm-reader-3.1.6.js"></script>
 <style>
   :root { --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5b6470; --accent: #0b6bcb; --ok: #1a7f37; --bad: #c62828; --line: #d8dde3; }
   @media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1b2026; --text: #e8ebef; --muted: #9aa4af; --accent: #5aa9ff; --ok: #4cc26a; --bad: #ff6b6b; --line: #2c333b; } }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.4 system-ui, sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 12px 16px 48px; }
-  h1 { font-size: 1.4rem; margin: 4px 0; }
-  h2 { font-size: 1.05rem; margin: 20px 0 6px; }
+  h1 { font-size: 1.4rem; margin: 4px 0 2px; }
+  h2 { font-size: 1.05rem; margin: 22px 0 6px; }
+  p { margin: 6px 0; }
   .banner { background: #fff3cd; color: #5c4400; border-radius: 8px; padding: 8px 10px; font-size: .9rem; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0; }
-  button, select { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .tests button { width: 100%; text-align: left; margin: 4px 0; }
-  video { width: 100%; background: #000; border-radius: 8px; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
-  .small { font-size: .85rem; color: var(--muted); }
-  .read { font-size: 1.1rem; font-weight: 700; color: var(--ok); min-height: 1.4em; }
-  pre { white-space: pre-wrap; word-break: break-word; font-size: .78rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; max-height: 50vh; overflow: auto; }
+  button { font: inherit; width: 100%; padding: 14px 12px; margin: 5px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-align: left; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); text-align: center; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  #status { font-weight: 600; }
   .ok { color: var(--ok); } .bad { color: var(--bad); }
-  input[type=range] { width: 100%; }
+  .small { font-size: .85rem; color: var(--muted); }
+  #view { position: relative; margin-top: 8px; }
+  video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000; border-radius: 10px; display: block; }
+  #now { margin: 6px 0; font-weight: 600; }
+  textarea { width: 100%; height: 14rem; font: 12px/1.35 ui-monospace, monospace; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 8px; }
 </style>
 </head>
 <body>
 <main>
   <p class="banner">Prototype: a camera test page, separate from the app. Nothing is saved.</p>
   <h1>Camera Lab</h1>
-  <p class="small">Run tests 1 to 4 from the top, point the camera at a barcode each time, then tap <strong>Copy report</strong> and paste it to Claude.</p>
+  <p id="status" class="bad">The page's buttons haven't started yet. If this stays, tell Claude.</p>
 
-  <h2>Tests</h2>
-  <div class="tests">
-    <button id="t1">1 · The app's way now (box hidden while starting, any back camera, 2× zoom)</button>
-    <button id="t2" class="primary">2 · Camera 0, facing back, 1.0× zoom (the proposed default)</button>
-    <button id="t3">3 · Started 2 seconds after the tap (like the Phone scanner)</button>
-    <button id="t4">4 · Same as 3, with the video properly muted (the suspected fix)</button>
-  </div>
-  <div class="row card">
-    <label for="cam" class="small">Or open one camera:</label>
-    <select id="cam"><option value="">(tap a test first to list cameras)</option></select>
-    <button id="openCam">Open</button>
-    <button id="stop">Stop camera</button>
-  </div>
+  <h2>Step 1</h2>
+  <button id="allow" class="primary">Allow the camera and list cameras</button>
 
-  <video id="video" playsinline autoplay></video>
-  <div class="card">
-    <label class="small">Zoom <span id="zoomValue">–</span><input id="zoom" type="range" min="1" max="4" step="0.1" value="1" disabled></label>
-    <p class="small" id="now">No camera open.</p>
-    <p class="read" id="read" aria-live="polite"></p>
+  <h2>Step 2: open each camera</h2>
+  <p class="small">Each opens at 1.0× zoom. Note which one shows the picture you want.</p>
+  <div id="cameras"><p class="small">Cameras appear here after step 1.</p></div>
+  <button id="appWay">Open the camera the way the app does now</button>
+  <button id="stop">Stop the camera</button>
+
+  <div id="view">
+    <video id="video" playsinline autoplay muted></video>
+    <p id="now">No camera open.</p>
   </div>
 
-  <h2>Report</h2>
-  <div class="row"><button id="copy" class="primary">Copy report</button><span id="copied" class="small"></span></div>
-  <pre id="log"></pre>
+  <h2>Step 3: send the report</h2>
+  <button id="copy" class="primary">Copy report</button>
+  <p id="copied" class="small"></p>
+  <textarea id="report" readonly aria-label="Report"></textarea>
 </main>
-<script type="module">
-const $ = id => document.getElementById(id);
-const video = $("video");
-const lines = [];
-const t0 = performance.now();
-function log(text, tone = "") {
-  const line = `[${((performance.now() - t0) / 1000).toFixed(1)}s] ${text}`;
-  lines.push(line);
-  const span = document.createElement("div");
-  span.textContent = line;
-  if (tone) span.className = tone;
-  $("log").append(span);
-  $("log").scrollTop = $("log").scrollHeight;
-}
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var video = $("video");
+  video.muted = true;
+  var start = Date.now();
+  var stream = null;
+  var cameras = [];
 
-let stream = null, track = null, test = "", reading = false;
-
-// ---- About this phone --------------------------------------------------------------
-log(`Browser: ${navigator.userAgent}`);
-log(`Secure page: ${isSecureContext} · camera API: ${Boolean(navigator.mediaDevices?.getUserMedia)} · `
-  + `home-screen app: ${matchMedia("(display-mode: standalone)").matches || navigator.standalone === true} · `
-  + `built-in reader: ${"BarcodeDetector" in window}`);
-navigator.permissions?.query({ name: "camera" }).then(p => log(`Camera permission before testing: ${p.state}`), () => log("Camera permission: can't be checked here"));
-
-// ---- Cameras ------------------------------------------------------------------------
-let cameras = [];
-async function listCameras() {
-  cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
-  $("cam").replaceChildren(...cameras.map((c, i) => Object.assign(document.createElement("option"), { value: c.deviceId, textContent: c.label || `Camera ${i + 1}` })));
-  return cameras;
-}
-/** "camera 0, facing back" (Android names it "camera2 0, facing back"); else the first back camera; else none. */
-function cameraZeroBack(list) {
-  return list.find(c => /\b0\b/.test(c.label) && /back|rear|environment/i.test(c.label))
-    ?? list.find(c => /back|rear|environment/i.test(c.label)) ?? null;
-}
-
-// ---- Opening ------------------------------------------------------------------------
-function stop() {
-  reading = false;
-  stream?.getTracks().forEach(t => t.stop());
-  stream = null; track = null;
-  video.srcObject = null;
-  $("zoom").disabled = true;
-  $("now").textContent = "No camera open.";
-}
-const wait = ms => new Promise(r => setTimeout(r, ms));
-
-async function open(name, constraints, { muteProperly = true, zoom = null, hiddenWhileStarting = false } = {}) {
-  stop();
-  await wait(500); // phones need a moment between closing and reopening
-  test = name;
-  $("read").textContent = "";
-  log(`— ${name}`);
-  log(`Asking for: ${JSON.stringify(constraints)}`);
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
-  } catch (error) {
-    log(`Camera refused: ${error.name}: ${error.message}`, "bad");
-    return;
+  function log(text) {
+    var line = "[" + ((Date.now() - start) / 1000).toFixed(1) + "s] " + text;
+    $("report").value += line + "\n";
+    $("report").scrollTop = $("report").scrollHeight;
   }
-  track = stream.getVideoTracks()[0];
-  // The app makes its video with setAttribute("muted"), which doesn't actually mute it; test that too.
-  video.muted = muteProperly;
-  if (!muteProperly) { video.removeAttribute("muted"); video.setAttribute("muted", ""); }
-  // The app starts the picture while its camera box is still hidden, and shows the box afterwards.
-  if (hiddenWhileStarting) video.hidden = true;
-  video.srcObject = stream;
-  try {
-    await video.play();
-    log(`Picture playing (video.muted = ${video.muted})`, "ok");
-  } catch (error) {
-    log(`Picture would not play: ${error.name}: ${error.message} (video.muted = ${video.muted})`, "bad");
+  function say(text, good) {
+    $("now").textContent = text;
+    $("now").className = good === true ? "ok" : good === false ? "bad" : "";
   }
-  const s = track.getSettings?.() ?? {};
-  const caps = track.getCapabilities?.() ?? {};
-  log(`Opened: "${track.label}" · ${s.width}×${s.height} · facing ${s.facingMode ?? "?"} · focus ${s.focusMode ?? "?"}`);
-  log(`Can do: zoom ${caps.zoom ? `${caps.zoom.min}–${caps.zoom.max}` : "no"} · focus modes ${caps.focusMode?.join("/") ?? "?"} · torch ${Boolean(caps.torch)}`);
-  if (caps.focusMode?.includes("continuous")) await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(e => log(`Continuous focus refused: ${e.name}`));
-  if (caps.zoom) {
-    Object.assign($("zoom"), { min: caps.zoom.min, max: Math.min(caps.zoom.max, 8), step: caps.zoom.step || 0.1, disabled: false });
-    if (zoom != null) await setZoom(Math.min(Math.max(zoom, caps.zoom.min), caps.zoom.max));
-    else showZoom();
-  }
-  if (hiddenWhileStarting) { video.hidden = false; log("Camera box shown after starting (the app's order)"); }
-  const started = track;
-  setTimeout(() => track === started && log(`2 s later: picture ${video.paused ? "PAUSED" : "playing"} · ${video.videoWidth}×${video.videoHeight} · ${video.videoWidth ? "showing frames" : "NO FRAMES (black box)"}`,
-    !video.paused && video.videoWidth ? "ok" : "bad"), 2000);
-  await listCameras();
-  $("cam").value = s.deviceId ?? "";
-  log(`Cameras: ${cameras.map((c, i) => `[${i}] ${c.label || "(no name)"}`).join(" · ")}`);
-  $("now").textContent = `${name}: "${track.label}"`;
-  startReading();
-}
-async function setZoom(value) {
-  try {
-    await track.applyConstraints({ advanced: [{ zoom: Number(value) }] });
-  } catch (error) { log(`Zoom ${value} refused: ${error.name}`, "bad"); }
-  showZoom();
-}
-function showZoom() {
-  const z = track?.getSettings?.().zoom;
-  $("zoomValue").textContent = z != null ? `${Number(z).toFixed(1)}×` : "–";
-  if (z != null) $("zoom").value = z;
-}
-$("zoom").addEventListener("input", () => setZoom($("zoom").value));
+  window.addEventListener("error", function (e) { log("PAGE ERROR: " + e.message); });
+  window.addEventListener("unhandledrejection", function (e) { log("PAGE ERROR: " + (e.reason && (e.reason.name + ": " + e.reason.message) || e.reason)); });
 
-// ---- Reading codes, to show the lens can focus ----------------------------------------
-let zxing = null, native = null;
-async function loadReaders() {
-  if (!zxing) {
-    zxing = (async () => {
-      ZXingWASM.setZXingModuleOverrides({ locateFile: p => (p.endsWith(".wasm") ? new URL("../../vendor/zxing_reader-3.1.6.wasm", location.href).href : p) });
-      await ZXingWASM.prepareZXingModule({ fireImmediately: true });
-    })();
-    try { if ("BarcodeDetector" in window) native = new BarcodeDetector(); } catch { native = null; }
+  $("status").textContent = "Page ready (version 2). Start with step 1.";
+  $("status").className = "ok";
+  log("Camera Lab version 2");
+  log("Browser: " + navigator.userAgent);
+  log("Secure page: " + window.isSecureContext + " · camera API: " + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    + " · built-in barcode reader: " + ("BarcodeDetector" in window));
+
+  function withTimeout(promise, ms, what) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error(what + " got no answer in " + ms / 1000 + " seconds")); }, ms);
+      promise.then(function (v) { clearTimeout(timer); resolve(v); }, function (e) { clearTimeout(timer); reject(e); });
+    });
   }
-  await zxing;
-}
-const canvas = document.createElement("canvas");
-const ctx = canvas.getContext("2d", { willReadFrequently: true });
-async function startReading() {
-  reading = true;
-  const mine = track;
-  const started = performance.now();
-  try { await loadReaders(); } catch (error) { log(`Code reader didn't load: ${error.message}`, "bad"); return; }
-  let frames = 0, blank = 0;
-  while (reading && track === mine) {
-    await wait(120);
-    if (!video.videoWidth) { blank++; if (blank === 25) log("No picture after 3 seconds (the video isn't showing frames)", "bad"); continue; }
-    frames++;
-    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0);
-    let text = null;
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function describe(error) { return (error && error.name ? error.name + ": " : "") + (error && error.message || String(error)); }
+
+  function stop() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null;
+    video.srcObject = null;
+  }
+
+  async function listCameras() {
+    var all = await navigator.mediaDevices.enumerateDevices();
+    cameras = all.filter(function (d) { return d.kind === "videoinput"; });
+    log("Cameras found: " + cameras.length);
+    cameras.forEach(function (c, i) { log("  [" + i + "] " + (c.label || "(no name)") + "  id " + c.deviceId.slice(0, 8)); });
+    var box = $("cameras");
+    box.textContent = "";
+    cameras.forEach(function (c, i) {
+      var b = document.createElement("button");
+      b.textContent = "Open [" + i + "] " + (c.label || "camera " + i);
+      b.addEventListener("click", function () { open("camera [" + i + "] " + c.label, { deviceId: { exact: c.deviceId } }); });
+      box.appendChild(b);
+    });
+  }
+
+  async function open(name, videoAsk) {
+    say("Opening " + name + "…");
+    log("— Opening " + name + "  asking for " + JSON.stringify(videoAsk));
+    stop();
+    await wait(600); // phones need a moment between closing one camera and opening another
     try {
-      if (native) text = (await native.detect(canvas))[0]?.rawValue ?? null;
-      if (!text) {
-        const hit = (await ZXingWASM.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), { tryHarder: true, maxNumberOfSymbols: 1 })).find(r => r.isValid);
-        text = hit?.text ?? null;
-      }
-    } catch { /* keep trying */ }
-    if (text) {
-      const secs = ((performance.now() - started) / 1000).toFixed(1);
-      $("read").textContent = `Read: ${text}`;
-      log(`${test}: READ "${text}" after ${secs}s at zoom ${track.getSettings?.().zoom ?? "?"}`, "ok");
-      navigator.vibrate?.(80);
-      reading = false;
+      stream = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: false, video: videoAsk }), 10000, "The camera");
+    } catch (error) {
+      log("  REFUSED: " + describe(error));
+      say("Couldn't open " + name + ": " + describe(error), false);
       return;
     }
-    if (frames === 100) log(`${test}: nothing read after ~12 seconds of picture`, "bad");
+    var track = stream.getVideoTracks()[0];
+    var s = track.getSettings ? track.getSettings() : {};
+    var caps = track.getCapabilities ? track.getCapabilities() : {};
+    log("  Opened \"" + track.label + "\" · " + s.width + "×" + s.height + " · facing " + (s.facingMode || "?")
+      + " · zoom " + (caps.zoom ? caps.zoom.min + "–" + caps.zoom.max : "none") + " · focus " + (caps.focusMode ? caps.focusMode.join("/") : "?"));
+    if (caps.zoom) {
+      try { await track.applyConstraints({ advanced: [{ zoom: Math.max(1, caps.zoom.min) }] }); log("  Zoom set to " + track.getSettings().zoom); }
+      catch (error) { log("  Zoom 1.0 refused: " + describe(error)); }
+    }
+    if (caps.focusMode && caps.focusMode.indexOf("continuous") >= 0) {
+      try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (error) { log("  Continuous focus refused: " + describe(error)); }
+    }
+    video.srcObject = stream;
+    try { await video.play(); } catch (error) { log("  Picture wouldn't play: " + describe(error)); }
+    if (!cameras.length || !cameras[0].label) await listCameras().catch(function (e) { log("  Couldn't list cameras: " + describe(e)); });
+    say("Open: \"" + track.label + "\" — checking for a picture…");
+    var mine = stream;
+    await wait(2500);
+    if (stream !== mine) return;
+    var frames = video.videoWidth > 0 && !video.paused;
+    log("  After 2.5 s: " + (frames ? "PICTURE SHOWING (" + video.videoWidth + "×" + video.videoHeight + ")" : "NO PICTURE (black)"));
+    say("\"" + track.label + "\": " + (frames ? "picture showing" : "no picture (black)"), frames);
   }
-}
 
-// ---- The tests ------------------------------------------------------------------------
-const HD = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-$("t1").addEventListener("click", () => open("Test 1, the app's way now", { facingMode: { ideal: "environment" }, ...HD }, { muteProperly: false, zoom: 2, hiddenWhileStarting: true }));
-$("t2").addEventListener("click", async () => {
-  // Labels only appear once permission is given: ask with any back camera first if needed.
-  let list = cameras.length && cameras[0].label ? cameras : null;
-  if (!list) {
-    try { (await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })).getTracks().forEach(t => t.stop()); }
-    catch (error) { return log(`Camera refused: ${error.name}`, "bad"); }
-    list = await listCameras();
-  }
-  const pick = cameraZeroBack(list);
-  log(pick ? `Camera 0 facing back is: "${pick.label}"` : "No camera named like 'camera 0, facing back' was found", pick ? "" : "bad");
-  open("Test 2, camera 0 facing back at 1.0×", pick ? { deviceId: { exact: pick.deviceId }, ...HD } : { facingMode: { ideal: "environment" }, ...HD }, { zoom: 1 });
-});
-$("t3").addEventListener("click", async () => {
-  log("Test 3: waiting 2 seconds, as when the computer's message starts the camera…");
-  await wait(2000);
-  open("Test 3, started outside the tap, video muted the app's way", { facingMode: { ideal: "environment" }, ...HD }, { muteProperly: false, zoom: 1 });
-});
-$("t4").addEventListener("click", async () => {
-  log("Test 4: waiting 2 seconds…");
-  await wait(2000);
-  open("Test 4, started outside the tap, video properly muted", { facingMode: { ideal: "environment" }, ...HD }, { muteProperly: true, zoom: 1 });
-});
-$("openCam").addEventListener("click", () => {
-  const c = cameras.find(c => c.deviceId === $("cam").value);
-  if (c) open(`One camera: "${c.label}" at 1.0×`, { deviceId: { exact: c.deviceId }, ...HD }, { zoom: 1 });
-});
-$("stop").addEventListener("click", () => { stop(); log("Stopped."); });
-$("copy").addEventListener("click", async () => {
-  const text = lines.join("\n");
-  try { await navigator.clipboard.writeText(text); $("copied").textContent = "Copied. Paste it to Claude."; }
-  catch { const r = document.createRange(); r.selectNodeContents($("log")); getSelection().removeAllRanges(); getSelection().addRange(r); $("copied").textContent = "Selected: tap Copy in the menu."; }
-});
+  $("allow").addEventListener("click", async function () {
+    $("allow").disabled = true;
+    say("Asking for the camera…");
+    log("— Step 1: asking for camera permission");
+    try {
+      var first = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: false, video: true }), 15000, "The camera permission");
+      log("  Allowed. The phone first gave: \"" + first.getVideoTracks()[0].label + "\"");
+      first.getTracks().forEach(function (t) { t.stop(); });
+      await listCameras();
+      say("Cameras listed below. Open each one.", true);
+    } catch (error) {
+      log("  FAILED: " + describe(error));
+      say("The camera wasn't allowed or didn't answer: " + describe(error), false);
+    }
+    $("allow").disabled = false;
+  });
+  $("appWay").addEventListener("click", function () {
+    open("the app's way (any back camera, high resolution)", { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } });
+  });
+  $("stop").addEventListener("click", function () { stop(); say("No camera open."); log("Stopped."); });
+  $("copy").addEventListener("click", function () {
+    var text = $("report").value;
+    var done = function () { $("copied").textContent = "Copied. Paste it to Claude."; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { $("report").select(); document.execCommand("copy"); done(); });
+    } else { $("report").select(); document.execCommand("copy"); done(); }
+  });
+})();
 </script>
 </body>
 </html>
