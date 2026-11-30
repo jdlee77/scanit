@@ -59,7 +59,7 @@ test("Jon Lee is credited as the author, linking to his contact page in a new ta
   for (const address of ["/", "/#settings"]) {
     await page.goto(address);
     const link = page.locator(".made-by").getByRole("link", { name: "Jon Lee" });
-    await expect(link).toHaveAttribute("href", "https://jon-lee.carrd.co/");
+    await expect(link).toHaveAttribute("href", "https://jdlee77.github.io/");
     await expect(link).toHaveAttribute("target", "_blank");
   }
   await expect(page.locator('meta[name="author"]')).toHaveAttribute("content", "Jon Lee");

@@ -2,7 +2,7 @@
 // haven't taken it, and always available from Help. Also the author credit shown around the app.
 import { el } from "./dom.js";
 
-export const AUTHOR = { name: "Jon Lee", url: "https://jon-lee.carrd.co/" };
+export const AUTHOR = { name: "Jon Lee", url: "https://jdlee77.github.io/" };
 
 const SEEN_KEY = "scanit.tourOffered";
 
