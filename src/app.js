@@ -288,7 +288,7 @@ function itemFormScreen(kit, pending, message) {
       { format, values: form.values(), confirmed });
     if (form.stopFor(result, () => saveItem(thenNext, true))) return;
     if (!(await save())) return;
-    adding.lastItemId = result.item.id;
+    if (adding) adding.lastItemId = result.item.id; // a second quick tap may have left the form already
     if (!thenNext) { stopAdding(); return render(); }
     mode.next(kit.id);
   }
