@@ -188,6 +188,7 @@ a.small-button { min-height: 2.4rem; padding: 0.35rem 0.8rem; font-size: 0.9rem;
 .tour-nav { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
 .tour-nav .button { min-width: 7rem; }
 .made-by { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 2rem 0 0.5rem; }
+.version { text-align: center; color: var(--muted); font-size: 0.8rem; margin: 0 0 1rem; }
 /* Phone scanner */
 .link-qr { width: min(18rem, 80vw); margin: 0.5rem auto 1rem; background: #fff; padding: 0.5rem; border-radius: 0.5rem; }
 .link-qr svg { display: block; width: 100%; height: auto; }
