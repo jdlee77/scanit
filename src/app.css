@@ -188,3 +188,17 @@ a.small-button { min-height: 2.4rem; padding: 0.35rem 0.8rem; font-size: 0.9rem;
 .tour-nav { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
 .tour-nav .button { min-width: 7rem; }
 .made-by { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 2rem 0 0.5rem; }
+/* Phone scanner */
+.link-qr { width: min(18rem, 80vw); margin: 0.5rem auto 1rem; background: #fff; padding: 0.5rem; border-radius: 0.5rem; }
+.link-qr svg { display: block; width: 100%; height: auto; }
+.link-code strong { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.2rem; letter-spacing: 0.08em; white-space: nowrap; }
+.phone-panel {
+  display: grid; gap: 0.5rem; justify-items: start; margin: 0.75rem 0 1rem; padding: 1.2rem 1rem;
+  background: var(--card); border: 2px dashed var(--accent); border-radius: 0.75rem; transition: background 0.3s;
+}
+.phone-panel.hit { background: color-mix(in srgb, var(--accent) 25%, var(--card)); transition: none; }
+.phone-panel-title { font-weight: 700; font-size: 1.1rem; margin: 0; }
+.phone-panel .small { margin: 0; }
+.use-phone { width: 100%; margin: 0 0 0.75rem; }
+.phone-bar { font-weight: 600; }
+.sent { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }

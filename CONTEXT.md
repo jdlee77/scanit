@@ -31,6 +31,14 @@ _Avoid_: dropdown, options
 **Settings**:
 The Fields and their Pick lists. Settings can be saved to and loaded from a Settings file; Kits are not part of Settings.
 
+**Phone scanner**:
+A phone linked to a computer running scanit, used only as its camera: each code it reads is sent to the computer, which records it as if it had read it itself. While linked, the phone keeps nothing and its own records aren't touched. Optional: each device also works on its own.
+_Avoid_: remote, paired phone, client, companion
+
+**Link**:
+The connection between a computer and its Phone scanner, made by scanning a one-time linking code shown on the computer, and ended with Unlink or when the connection is lost for good.
+_Avoid_: pair, sync, session, connection
+
 **Export**:
 An Excel workbook holding a Summary sheet listing the included Kits, then one sheet per Kit. The Export is the only copy of Kit data that exists off the phone.
 _Avoid_: backup, report

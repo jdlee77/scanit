@@ -11,12 +11,14 @@ import { el, messageLine, plural, question } from "./dom.js";
 import { startOffline, keepStoredData, UPDATING } from "./offline.js";
 import { homeScreenPrompt } from "./install-prompt.js";
 import { tourScreen, tourOffer, madeBy } from "./tour.js";
+import { phoneScanner } from "./phone-scanner.js";
 
 const main = document.querySelector("main");
 
 let store;
 let record;
 let scanner;
+let phones; // the Phone scanner (see phone-scanner.js)
 // While adding Items to a Kit: { kitId, by: "scan" | "typing", pending }.
 // pending: the Serial waiting in the Item form ({ raw, format, at } for a read; { raw: "" } when
 // typing), or null while the camera is looking.
@@ -47,7 +49,14 @@ async function start() {
     console.error(error);
     return;
   }
-  scanner = createScanner({ onRead: read => { adding.pending = read; render(); } });
+  const camera = createScanner({ onRead });
+  phones = phoneScanner({
+    app: "scanit", scanner: camera, deliver: handleRead, render,
+    target: scanTarget,
+    notReady: () => "Open a Kit on the computer and tap Scan.",
+    backLink: () => el("a", { href: "#", class: "back" }, "All Kits"),
+  });
+  scanner = phones.scanner; // the camera, or a linked phone standing in for it
   addEventListener("hashchange", () => {
     stopAdding();
     render(nextNotice && { notice: nextNotice });
@@ -55,6 +64,7 @@ async function start() {
   });
   // Don't leave the camera running when the phone switches to another app.
   document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && location.hash.startsWith("#phone/")) { render(); scanner.scan(); return; }
     if (!document.hidden || adding?.by !== "scan") return;
     scanner.stop();
     if (!adding.pending) stopAdding();
@@ -72,17 +82,20 @@ function render(message) {
   const kit = kitId && record.kit(decodeURIComponent(kitId));
   const item = kit && page === "item" && record.item(kit.id, decodeURIComponent(itemId ?? ""));
   const tourStep = location.hash.match(/^#help(?:\/(\d+))?$/);
-  const screen = tourStep ? tourScreen(Number(tourStep[1] ?? 1))
-    : location.hash === "#settings" ? settingsScreen({ record, save, render, message })
+  const phoneScreen = phones.screenFor(location.hash, message);
+  const screen = phoneScreen ? phoneScreen
+    : tourStep ? tourScreen(Number(tourStep[1] ?? 1))
+    : location.hash === "#settings" ? settingsScreen({ record, save, render, message, phoneSection: phones.settingsSection() })
     : location.hash === "#export" ? exportScreen(message)
     : !kit ? kitListScreen(message)
     : page === "details" ? kitDetailsScreen(kit, message)
     : item ? itemEditScreen(kit, item, message)
     : adding?.kitId !== kit.id ? kitScreen(kit, message)
     : adding.pending ? itemFormScreen(kit, adding.pending, message)
-    : scanScreen(kit);
+    : scanScreen(kit, message);
   main.replaceChildren(...screen);
   main.querySelector("[autofocus]")?.focus();
+  phones.afterRender();
 }
 
 function kitListScreen(message) {
@@ -121,7 +134,7 @@ function kitListScreen(message) {
   exportButton.addEventListener("click", () => { location.hash = "#export"; });
 
   return [
-    el("nav", { class: "top" }, el("a", { href: "#help" }, "Help"), el("a", { href: "#settings" }, "Settings")),
+    el("nav", { class: "top" }, phones.topBarLink(), el("a", { href: "#help" }, "Help"), el("a", { href: "#settings" }, "Settings")),
     el("h1", {}, "Kits"), messageLine(message), tourOffer(), homeScreenPrompt({ kitCount: kits.length }),
     reminder || "", form, list, exportButton, madeBy(),
   ];
@@ -225,13 +238,15 @@ function kitScreen(kit, message) {
   ];
 }
 
-function scanScreen(kit) {
+function scanScreen(kit, message) {
   const back = el("button", { type: "button", class: "secondary" }, "Back to Kit");
   back.addEventListener("click", () => { stopAdding(); render(); });
   return [
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "Scan Items"),
+    messageLine(message),
     scanner.element,
+    phones.useMyPhoneButton(),
     back,
   ];
 }
@@ -489,7 +504,26 @@ function resumeScanning() {
 /** Whether reloading into a new version now would lose nothing: on the Kit list, nothing typed, no camera. */
 function isSafeToSwitch() {
   const onKitList = location.hash === "" || location.hash === "#";
-  return onKitList && !adding && !document.querySelector("#kit-name")?.value;
+  return onKitList && !adding && !document.querySelector("#kit-name")?.value && !phones?.isLinked();
+}
+
+/** A code read by this device's camera: for a linked computer (when this is its Phone scanner), or for this app. */
+async function onRead(read) {
+  if (await phones.onRead(read)) return;
+  handleRead(read);
+}
+
+/** A code read by the camera, or sent by a linked Phone scanner: shown in the Item form. */
+function handleRead(read) {
+  if (!adding) return; // scanning was stopped while this code was being read
+  adding.pending = read;
+  render();
+}
+
+/** Where a scan would go now, for a linked Phone scanner ("scanning into Radio Cache 3"), or null if nowhere. */
+function scanTarget() {
+  if (adding?.by !== "scan" || adding.pending) return null;
+  return `scanning into ${record.kit(adding.kitId)?.name ?? ""}`;
 }
 
 function stopAdding() {

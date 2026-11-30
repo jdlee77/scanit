@@ -14,9 +14,13 @@ import {
 import { el } from "./dom.js";
 
 const AIM_INSET = { top: 0.25, side: 0.08 };
+// What a scanner reads: "items" for scanning Items, "link" for a computer's Phone scanner linking code.
+const CODE_SETS = {
+  items: { zxing: ["UPCA", "UPCE", "EAN13", "EAN8", "Code128", "Code39", "Code93", "Codabar", "ITF",
+    "QRCode", "MicroQRCode", "DataMatrix", "PDF417", "Aztec"], native: FORMAT_IDS },
+  link: { zxing: ["QRCode"], native: ["qr_code"] },
+};
 const READER_OPTIONS = {
-  formats: ["UPCA", "UPCE", "EAN13", "EAN8", "Code128", "Code39", "Code93", "Codabar", "ITF",
-    "QRCode", "MicroQRCode", "DataMatrix", "PDF417", "Aztec"],
   tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 1,
 };
 const WASM_URL = new URL("../vendor/zxing_reader-3.1.6.wasm", import.meta.url).href;
@@ -29,23 +33,27 @@ const FLASH_MS = 250; // how long the camera view stays up after a read, so the 
 
 // ---- Code reader -------------------------------------------------------------
 
-let readerReady;
-/** Load ZXing (and find the phone's built-in reader) once; resolves to { native } or rejects. */
-function loadReader() {
-  readerReady ??= (async () => {
+let zxingReady;
+const readers = {};
+/** Load ZXing once, and the phone's built-in reader once per code set; resolves to { native } or rejects. */
+function loadReader(codes) {
+  zxingReady ??= (async () => {
     ZXingWASM.setZXingModuleOverrides({ locateFile: path => (path.endsWith(".wasm") ? WASM_URL : path) });
     await ZXingWASM.prepareZXingModule({ fireImmediately: true });
+  })();
+  readers[codes] ??= (async () => {
+    await zxingReady;
     let native = null;
     try {
       if ("BarcodeDetector" in window) {
         const supported = await BarcodeDetector.getSupportedFormats();
-        const formats = FORMAT_IDS.filter(f => supported.includes(f));
+        const formats = CODE_SETS[codes].native.filter(f => supported.includes(f));
         if (formats.length) native = new BarcodeDetector({ formats });
       }
     } catch { /* no built-in reader: ZXing alone is fine */ }
     return { native };
   })();
-  return readerReady;
+  return readers[codes];
 }
 
 const work = document.createElement("canvas");
@@ -63,11 +71,12 @@ function grab(source, srcW, srcH, rect, maxSide, minScale = 1) {
   return workCtx.getImageData(0, 0, w, h);
 }
 
-async function readWithStrategy(picture, strategy) {
+async function readWithStrategy(picture, strategy, codes) {
   const { source, w, h, aim } = picture;
   const img = grab(source, w, h, strategy.region === "aim" ? aim : null, strategy.maxSide, strategy.minScale);
   if (strategy.sharpen) sharpen(img.data, img.width, img.height, strategy.sharpen.radius, strategy.sharpen.amount);
-  const options = strategy.binarizer ? { ...READER_OPTIONS, binarizer: strategy.binarizer } : READER_OPTIONS;
+  const base = { ...READER_OPTIONS, formats: CODE_SETS[codes].zxing };
+  const options = strategy.binarizer ? { ...base, binarizer: strategy.binarizer } : base;
   const hit = (await ZXingWASM.readBarcodes(img, options)).find(r => r.isValid && r.text);
   return hit ? { format: formatId(hit.format), raw: hit.text } : null;
 }
@@ -79,11 +88,11 @@ async function readWithBuiltIn(picture, native) {
 }
 
 /** A careful read of one picture: the built-in reader, then every strategy until one reads. */
-async function readCarefully(picture) {
-  const { native } = await loadReader();
+async function readCarefully(picture, codes) {
+  const { native } = await loadReader(codes);
   try { const hit = await readWithBuiltIn(picture, native); if (hit) return hit; } catch { /* try ZXing */ }
   for (const strategy of STRATEGIES) {
-    const hit = await readWithStrategy(picture, strategy).catch(() => null);
+    const hit = await readWithStrategy(picture, strategy, codes).catch(() => null);
     if (hit) return hit;
   }
   return null;
@@ -158,7 +167,7 @@ function beep() {
  * Create the scanner. onRead({ format, raw, at }) is called for each new read (at: when it was
  * read, as an ISO date); scanning pauses until scan() is called again. The scanner's controls are in scanner.element.
  */
-export function createScanner({ onRead }) {
+export function createScanner({ onRead, codes = "items" }) {
   const ui = buildControls();
   const repeats = new RepeatFilter();
   let stream = null, track = null, deviceId = null, stoppedAt = 0;
@@ -168,7 +177,7 @@ export function createScanner({ onRead }) {
   async function scan() {
     prepareSound();
     ui.hint.textContent = HINT;
-    loadReader().catch(() => showProblem(
+    loadReader(codes).catch(() => showProblem(
       "The code reader didn't load. Reload the page and try again. Meanwhile you can type the Serial in."));
     if (!stream) {
       if (!(await openCamera())) return;
@@ -293,10 +302,10 @@ export function createScanner({ onRead }) {
 
   async function readLiveFrame() {
     let reader;
-    try { reader = await loadReader(); } catch { return; }
+    try { reader = await loadReader(codes); } catch { return; }
     const picture = livePicture();
     let hit = await readWithBuiltIn(picture, reader.native).catch(() => null);
-    hit ??= await readWithStrategy(picture, STRATEGIES[strategyIndex++ % STRATEGIES.length]).catch(() => null);
+    hit ??= await readWithStrategy(picture, STRATEGIES[strategyIndex++ % STRATEGIES.length], codes).catch(() => null);
     if (hit) { lastActivity = Date.now(); report(hit); }
     else if (stillShotDue(lastActivity, Date.now())) { lastActivity = Date.now(); await stillShot(false); }
   }
@@ -321,7 +330,7 @@ export function createScanner({ onRead }) {
       frame.getContext("2d").drawImage(ui.video, 0, 0);
       picture = { ...live, source: frame };
     }
-    const hit = await readCarefully(picture).catch(() => null);
+    const hit = await readCarefully(picture, codes).catch(() => null);
     if (hit) report(hit);
     else if (tapped) ui.hint.textContent = "Nothing found in that still shot. Try zooming in, or moving back a little.";
   }
@@ -347,7 +356,7 @@ export function createScanner({ onRead }) {
       try {
         const photo = await createImageBitmap(file);
         const centre = { x: photo.width * 0.1, y: photo.height * 0.1, w: photo.width * 0.8, h: photo.height * 0.8 };
-        const hit = await readCarefully({ source: photo, w: photo.width, h: photo.height, aim: centre });
+        const hit = await readCarefully({ source: photo, w: photo.width, h: photo.height, aim: centre }, codes);
         ui.photoStatus.textContent = hit ? "" : "No code found in that photo. Try again closer and steadier, with the label flat and well lit.";
         if (hit) report(hit, { always: true });
       } catch {
