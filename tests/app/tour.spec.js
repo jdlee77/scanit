@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { TOUR_STEPS } from "../../src/tour.js";
 
 const offer = page => page.getByRole("complementary", { name: "Take the tour" });
+const stepNumber = title => TOUR_STEPS.findIndex(step => step.title === title) + 1;
 
 test("a first visit offers the tour; it walks through every step and ends on the Kit list", async ({ page }) => {
   await page.goto("/");
@@ -33,7 +34,7 @@ test("a first visit offers the tour; it walks through every step and ends on the
 });
 
 test("the Fields step opens Settings, and Help brings the tour back", async ({ page }) => {
-  await page.goto("/#help/2");
+  await page.goto(`/#help/${stepNumber("Set up your Fields")}`);
   await expect(page.getByRole("heading", { level: 1, name: "Set up your Fields" })).toBeVisible();
   await page.getByRole("link", { name: "Open Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
@@ -62,4 +63,14 @@ test("Jon Lee is credited as the author, linking to his contact page in a new ta
     await expect(link).toHaveAttribute("target", "_blank");
   }
   await expect(page.locator('meta[name="author"]')).toHaveAttribute("content", "Jon Lee");
+});
+
+test("the tour covers the Phone scanner: linking a phone to a computer, and scanning from it", async ({ page }) => {
+  await page.goto(`/#help/${stepNumber("Link your phone to a computer")}`);
+  await expect(page.locator(".tour-points")).toContainText("Scan that code with your phone's camera");
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Scan from your phone" })).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Open Phone scanner" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Phone scanner" })).toBeVisible();
 });

@@ -18,7 +18,17 @@ export const TOUR_STEPS = [
     points: [
       "A Kit is a named group of equipment you record together.",
       "An Item is one piece of equipment, identified by its Serial.",
-      "Everything stays on this phone until you Export it.",
+      "Use it on a phone on its own, or on a computer with your phone as the scanner.",
+      "Everything stays on this device until you Export it.",
+    ],
+  },
+  {
+    title: "Find your way around",
+    intro: "scanit is laid out for the screen you're on.",
+    points: [
+      "On a phone, the bar across the top has Help and Settings on the right, and a back link on the left inside a Kit.",
+      "On a computer, the sidebar lists every Kit with its count, and has Phone scanner, Export, Help and Settings.",
+      "Settings ends with the version you're running, so you can tell when an update has arrived.",
     ],
   },
   {
@@ -26,7 +36,7 @@ export const TOUR_STEPS = [
     intro: "Fields are the details you record for every Item besides its Serial, such as Make, Model or Condition. "
       + "Set them up once in Settings and every Kit uses them.",
     points: [
-      "On the Kit list, tap Settings (top right on a phone; in the sidebar on a computer). Type a name under New Field, then tap Add Field.",
+      "Open Settings, type a name under New Field, then tap Add Field.",
       "Use ↑ and ↓ to set the order. The Item form and the Export show Fields in this order.",
       "Rename or remove a Field any time. Removing one also removes its values from saved Items.",
     ],
@@ -39,7 +49,7 @@ export const TOUR_STEPS = [
       "Pick lists grow by themselves as you record Items.",
       "Fix a typo in Settings: open the Field's Pick list and tap Rename.",
       "Save Settings file to share your Fields and Pick lists with a teammate, who taps Load Settings file "
-        + "on their phone. Kits are never part of it.",
+        + "on their device. Kits are never part of it.",
     ],
     action: { label: "Open Settings", href: "#settings" },
   },
@@ -47,7 +57,7 @@ export const TOUR_STEPS = [
     title: "Create a Kit",
     intro: "On the Kit list, type a name such as Radio Cache 3 and tap Create Kit.",
     points: [
-      "Tap a Kit on the list to open it.",
+      "Tap a Kit to open it.",
       "Inside a Kit, Edit Kit lets you rename it and add Notes: where it's kept, who checked it, what's missing.",
       "Notes appear at the top of that Kit's sheet in the Export.",
     ],
@@ -59,8 +69,10 @@ export const TOUR_STEPS = [
     points: [
       "When it reads a code it beeps, flashes and buzzes, then shows the Item form.",
       "Check the Serial, fill in the Fields, then tap Save & scan next to keep going.",
-      "Struggling to read one? Tap the picture to take a still shot, zoom in, turn on the flashlight, or use Take a photo.",
-      "No code at all? Tap Type a Serial.",
+      "The camera starts on the phone's main back lens at 1.0×. Use the Zoom slider for small labels, "
+        + "or choose another lens from the Camera list.",
+      "Struggling to read one? Tap the picture for a still shot, turn on the flashlight, or use Take a photo. "
+        + "No code at all? Tap Type a Serial.",
       "A UPC or EAN (the shop barcode) identifies the product, not this unit. Scan the serial number label instead if there is one.",
     ],
   },
@@ -70,6 +82,28 @@ export const TOUR_STEPS = [
     points: [
       "Change only what's different, then save.",
       "Only the Serial is required; leave any Field blank.",
+    ],
+  },
+  {
+    title: "Link your phone to a computer",
+    intro: "Working at a computer? Use your phone as its scanner. The computer keeps the records; the phone does the scanning.",
+    points: [
+      "On the computer, choose Phone scanner in the sidebar. It shows a QR code.",
+      "Scan that code with your phone's camera. It opens scanit on the phone, linked to the computer.",
+      "Or, in scanit on the phone, go to Settings → Phone scanner → Scan a computer's code, or type the code shown under the QR code.",
+      "A code works for one phone, for 10 minutes. Both devices need internet; the same Wi-Fi works best.",
+    ],
+    action: { label: "Open Phone scanner", href: "#phone" },
+  },
+  {
+    title: "Scan from your phone",
+    intro: "Once linked, you can record a whole Kit from the phone without touching the computer.",
+    points: [
+      "Open a Kit on the computer. The phone shows its Scan button: tap it to start the camera.",
+      "Each scan opens the Item form on both screens. Fill it in on the phone and tap Save & scan next.",
+      "The computer lists the Kit's Items as they arrive, newest first, with the latest marked.",
+      "Anything the computer won't save, such as a Serial already in the Kit, shows on the phone too.",
+      "Tap Stop on the phone, or Use this computer's camera instead on the computer, to unlink. Nothing is kept on the phone.",
     ],
   },
   {
@@ -85,10 +119,10 @@ export const TOUR_STEPS = [
   },
   {
     title: "Export and share",
-    intro: "The Export is the only copy of your Kits that leaves this phone, so send it often.",
+    intro: "The Export is the only copy of your Kits that leaves this device, so send it often.",
     points: [
-      "On the Kit list, tap Export. Untick any Kits to leave out, then tap Export again.",
-      "Your phone's Share menu opens: send the workbook by email, Teams, Drive and so on.",
+      "Tap Export. Untick any Kits to leave out, then tap Export again.",
+      "On a phone, the Share menu opens: send the workbook by email, Teams, Drive and so on. On a computer, it downloads.",
       "The workbook has a Summary sheet, then one sheet per Kit.",
       "Each Kit shows Not exported yet, Exported or Changed since export, and a reminder counts the Kits still to send.",
     ],
@@ -100,7 +134,7 @@ export const TOUR_STEPS = [
       "Add scanit to your home screen so it opens like an app. On iPhone: tap Share, then Add to Home Screen.",
       "On iPhone, do that before recording Kits: the Home Screen app keeps its own data, separate from Safari.",
       "Safari can delete a website's saved data after about seven days without a visit. The Home Screen app keeps it.",
-      "Tap Help on the Kit list to see this tour again.",
+      "Updates arrive by themselves: close scanit and open it again to switch. Tap Help to see this tour again.",
     ],
   },
 ];
@@ -155,7 +189,7 @@ export function tourOffer() {
   const notNow = el("button", { type: "button", class: "secondary small-button" }, "Not now");
   const box = el("aside", { class: "tour-offer", "aria-label": "Take the tour" },
     el("p", {}, el("strong", {}, "New to scanit? "),
-      "A two-minute tour shows how to set up Fields, scan Items, fix mistakes and Export."),
+      "A short tour shows how to set up Fields, scan Items, use your phone as a computer's scanner, fix mistakes and Export."),
     el("div", { class: "row" }, el("a", { href: tourLink(1), class: "button small-button" }, "Take the tour"), notNow));
   notNow.addEventListener("click", () => { rememberOffered(); box.remove(); });
   return box;
