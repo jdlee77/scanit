@@ -39,6 +39,10 @@ _Avoid_: remote, paired phone, client, companion
 The connection between a computer and its Phone scanner, made by scanning a one-time linking code shown on the computer, and ended with Unlink or when the connection is lost for good.
 _Avoid_: pair, sync, session, connection
 
+**Dataset file**:
+Everything recorded in scanit (every Kit with its Items and Notes, and the Fields and Pick lists) as one compact .json file, for sharing with someone or moving to another device. Loading one asks whether to add its Kits to this device's (nothing here is removed) or replace them. It isn't an Export: saving one doesn't mark Kits as exported.
+_Avoid_: backup, import, database
+
 **Export**:
-An Excel workbook holding a Summary sheet listing the included Kits, then one sheet per Kit. The Export is the only copy of Kit data that exists off the phone.
+An Excel workbook holding a Summary sheet listing the included Kits, then one sheet per Kit. The Export (and any Dataset file saved) are the only copies of Kit data that exist off the device.
 _Avoid_: backup, report

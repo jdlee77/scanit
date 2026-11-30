@@ -1,4 +1,5 @@
-// The Settings screen: the shared Fields, their Pick lists, and the Settings file.
+// The Settings screen: the shared Fields, their Pick lists, the Settings file, and (passed in) the
+// Phone scanner and Dataset file sections.
 // Every rule is the Kit record's; this only draws and asks.
 import { REFUSED } from "./kit-record.js";
 import { settingsFileText, readSettingsFile, settingsFileName, SETTINGS_TYPE } from "./settings-file.js";
@@ -7,7 +8,7 @@ import { el, messageLine, plural } from "./dom.js";
 import { madeBy } from "./tour.js";
 
 /** ctx: { record, save, render, message } from the app shell. */
-export function settingsScreen({ record, save, render, message, phoneSection = [] }) {
+export function settingsScreen({ record, save, render, message, phoneSection = [], datasetSection = [] }) {
   const fields = record.fields();
 
   /** Apply a change, save it, and redraw (with the refusal reason if the record refused it). */
@@ -91,6 +92,7 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
       "Save your Fields and Pick lists to a file, to keep a copy or load them on another phone. "
       + "Loading adds what's missing and never removes anything. Kits are not part of it."),
     el("div", { class: "file-actions" }, saveFile, el("label", { class: "file-button" }, "Load Settings file", loadInput)),
+    ...datasetSection,
     madeBy(),
     versionLine(),
   ];

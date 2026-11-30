@@ -2,7 +2,7 @@
 
 By [Jon Lee](https://jdlee77.github.io/).
 
-A phone web app for recording the equipment in a Kit: scan (or type in) each Item's Serial, then Export everything as one Excel workbook. Everything stays on the phone (see `docs/adr/0001-no-server-data-stays-on-the-phone.md`); the Export is the only copy that leaves it. Terms such as Kit, Item and Serial are defined in `CONTEXT.md`.
+A phone web app for recording the equipment in a Kit: scan (or type in) each Item's Serial, then Export everything as one Excel workbook. Everything stays on the phone (see `docs/adr/0001-no-server-data-stays-on-the-phone.md`); the Export, and a Dataset file if you save one, are the only copies that leave it. Terms such as Kit, Item and Serial are defined in `CONTEXT.md`.
 
 ## Trying it on your computer
 
@@ -49,6 +49,7 @@ The two devices find each other through PeerJS's free public server, then send s
 - `src/scanner.js`: the camera, the code reader and the scanning controls, lifted from the scan prototype (the `prototype/scan-test` branch).
 - `src/scan-reading.js`: the scanner's rules that don't need a camera (code types, the aiming box, not reporting the same code twice), so they're easy to test.
 - `src/settings-file.js`: saves your Fields and Pick lists to a Settings file and reads one back.
+- `src/dataset-file.js`, `src/dataset-screen.js`: the Dataset file, every Kit, Item, Field and Pick list in one compact .json file, saved from Settings or the Export screen and loaded (added or replacing) in Settings.
 - `src/app.js`, `src/settings-screen.js`, `src/app.css`, `src/dom.js`, `src/files.js`: the screens, and handing files to you.
 - `src/offline.js`, `src/install-prompt.js`, `sw.js`, `app-files.js`: working offline, keeping stored data, and the home-screen prompt.
 - `vendor/`: outside code copied into the repo so the app never needs the internet: fflate, which zips the workbook, and zxing-wasm 3.1.6, which reads barcodes and QR codes.
