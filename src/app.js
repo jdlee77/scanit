@@ -19,9 +19,9 @@ let store;
 let record;
 let scanner;
 let phones; // the Phone scanner (see phone-scanner.js)
-// While adding Items to a Kit: { kitId, by: "scan" | "typing", pending }.
+// While adding Items to a Kit: { kitId, by: "scan" | "typing", pending, lastItemId }.
 // pending: the Serial waiting in the Item form ({ raw, format, at } for a read; { raw: "" } when
-// typing), or null while the camera is looking.
+// typing), or null while the camera is looking. lastItemId: the Item saved last, marked in the scan list.
 let adding = null;
 // A notice to show on the next screen drawn after leaving this one (e.g. "Deleted the Kit ...").
 let nextNotice = null;
@@ -217,11 +217,7 @@ function kitScreen(kit, message) {
   typeButton.addEventListener("click", () => startTyping(kit.id));
 
   const items = kit.items.length
-    ? el("ol", { class: "items" }, ...kit.items.map(item => el("li", {},
-      el("a", { href: itemLink(kit, item), "aria-label": `Edit ${item.serial}` },
-        el("span", { class: "serial" }, item.serial),
-        el("span", { class: "when" }, item.format ? formatName(item.format) : "Typed in", " · ",
-          el("time", { datetime: item.scannedAt }, formatDateTime(item.scannedAt)))))))
+    ? el("ol", { class: "items" }, ...kit.items.map(item => itemRow(kit, item)))
     : el("p", { class: "empty" }, "No Items yet. Scan one, or type a Serial in.");
 
   return [
@@ -239,6 +235,16 @@ function kitScreen(kit, message) {
   ];
 }
 
+/** One Item in a list: its Serial, how it was read and when; opens the Item to edit. latest: marked as the last saved. */
+function itemRow(kit, item, latest = false) {
+  return el("li", { class: latest ? "latest" : "" },
+    el("a", { href: itemLink(kit, item), "aria-label": `Edit ${item.serial}` },
+      el("span", { class: "serial" }, item.serial),
+      latest ? el("span", { class: "latest-tag" }, "Latest") : "",
+      el("span", { class: "when" }, item.format ? formatName(item.format) : "Typed in", " · ",
+        el("time", { datetime: item.scannedAt }, formatDateTime(item.scannedAt)))));
+}
+
 function scanScreen(kit, message) {
   const back = el("button", { type: "button", class: "secondary" }, "Back to Kit");
   back.addEventListener("click", () => { stopAdding(); render(); });
@@ -249,7 +255,18 @@ function scanScreen(kit, message) {
     scanner.element,
     phones.useMyPhoneButton(),
     back,
+    phones.isLinked() ? scanList(kit) : "",
   ];
+}
+
+/** While a phone scans for this computer: the Kit's Items, newest first, with the last one saved marked. */
+function scanList(kit) {
+  const items = [...kit.items].reverse();
+  return el("section", { class: "scan-list", "aria-label": `Items in ${kit.name}` },
+    el("h2", {}, `${kit.name} · ${plural(kit.items.length, "Item")}`),
+    items.length
+      ? el("ol", { class: "items" }, ...items.map(item => itemRow(kit, item, item.id === adding.lastItemId)))
+      : el("p", { class: "empty" }, "Nothing scanned yet. Scan with your phone; each Item appears here."));
 }
 
 function itemFormScreen(kit, pending, message) {
@@ -271,6 +288,7 @@ function itemFormScreen(kit, pending, message) {
       { format, values: form.values(), confirmed });
     if (form.stopFor(result, () => saveItem(thenNext, true))) return;
     if (!(await save())) return;
+    adding.lastItemId = result.item.id;
     if (!thenNext) { stopAdding(); return render(); }
     mode.next(kit.id);
   }
