@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  formatId, formatName, isProductCode, RepeatFilter, aimRect, closeUpCamera, stillShotDue, sharpen,
+  formatId, formatName, isProductCode, RepeatFilter, aimRect, closeUpCamera, startingCamera, stillShotDue, sharpen,
 } from "../../src/scan-reading.js";
 
 test("reader format names become one id each, with a friendly name", () => {
@@ -57,6 +57,15 @@ test("the iPhone's close-up camera is the triple, else the dual wide", () => {
   assert.equal(closeUpCamera([cam("1", "Back Camera"), cam("2", "Back Dual Wide Camera"), cam("3", "Back Triple Camera")]).deviceId, "3");
   assert.equal(closeUpCamera([cam("1", "Back Camera"), cam("2", "Back Dual Wide Camera")]).deviceId, "2");
   assert.equal(closeUpCamera([cam("1", "camera2 0, facing back")]), null);
+});
+
+test("the starting camera is Android's camera 0 facing back; none on an iPhone", () => {
+  const cam = (deviceId, label) => ({ deviceId, label });
+  const android = [cam("a", "camera2 1, facing front"), cam("b", "camera2 2, facing back"), cam("c", "camera2 0, facing back")];
+  assert.equal(startingCamera(android).deviceId, "c");
+  assert.equal(startingCamera([cam("b", "camera2 2, facing back"), cam("d", "camera2 10, facing back")]), null);
+  assert.equal(startingCamera([cam("1", "Back Camera"), cam("2", "Back Triple Camera")]), null);
+  assert.equal(startingCamera([cam("", "")]), null);
 });
 
 test("an automatic still shot is due after 2.5 seconds with nothing read", () => {

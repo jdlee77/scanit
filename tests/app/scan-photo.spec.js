@@ -48,11 +48,15 @@ test("a photo with no code in it says so", async ({ page }) => {
 test("tapping the picture takes a still shot", async ({ page }) => {
   await openScanner(page);
   await cameraIsOn(page);
-  await page.getByRole("region", { name: "Camera" }).click();
+  // The camera box shows while the camera is still starting; tap once it's scanning.
+  await expect(async () => {
+    await page.getByRole("region", { name: "Camera" }).click();
+    await expect(page.getByText(/Taking a still shot|Nothing found in that still shot/)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
   await expect(page.getByText("Nothing found in that still shot")).toBeVisible({ timeout: 10000 });
 });
 
-test("zoom starts at 2×, with a flashlight and camera picker, where the phone supports them", async ({ page }) => {
+test("zoom starts at 1.0×, with a flashlight and camera picker, where the phone supports them", async ({ page }) => {
   await page.addInitScript(() => {
     // Pretend to be an iPhone-like camera with zoom, a flashlight and several back lenses.
     MediaStreamTrack.prototype.getCapabilities = () => ({ zoom: { min: 1, max: 10, step: 0.1 }, torch: true });
@@ -68,8 +72,8 @@ test("zoom starts at 2×, with a flashlight and camera picker, where the phone s
   await cameraIsOn(page);
 
   const zoom = page.getByRole("slider", { name: "Zoom" });
-  await expect(zoom).toHaveValue("2");
-  await expect(page.getByText("2.0×")).toBeVisible();
+  await expect(zoom).toHaveValue("1");
+  await expect(page.getByText("1.0×")).toBeVisible();
   await zoom.fill("3.5");
   await expect(page.getByText("3.5×")).toBeVisible();
 
@@ -81,6 +85,28 @@ test("zoom starts at 2×, with a flashlight and camera picker, where the phone s
   const picker = page.getByRole("combobox", { name: "Camera" });
   await expect(picker.getByRole("option")).toHaveCount(3);
   await expect(picker.getByRole("option", { name: "Back Triple Camera (best for close-ups)" })).toHaveCount(1);
+});
+
+test("on Android, the camera starts as camera 0 facing back, whichever lens the phone gave first", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__asks = [];
+    const realAsk = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = constraints => { window.__asks.push(constraints.video); return realAsk(constraints); };
+    const realList = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+    navigator.mediaDevices.enumerateDevices = async () => {
+      const real = (await realList()).find(d => d.kind === "videoinput");
+      const fake = (deviceId, label) => ({ deviceId, label, kind: "videoinput", groupId: "g" });
+      // The phone first gives its wide-angle lens (the pretend camera stands in for it).
+      return [fake("front", "camera2 1, facing front"), { deviceId: real.deviceId, label: "camera2 2, facing back", kind: "videoinput" },
+        fake("zero", "camera2 0, facing back")];
+    };
+  });
+  await openScanner(page);
+  await cameraIsOn(page);
+  await expect.poll(() => page.evaluate(() => window.__asks.some(v => v?.deviceId?.exact === "zero"))).toBe(true);
+  // Asked for once, not over and over.
+  const asks = await page.evaluate(() => window.__asks.filter(v => v?.deviceId?.exact === "zero").length);
+  expect(asks).toBe(1);
 });
 
 test("no zoom, flashlight or picker on a camera without them", async ({ page }) => {
