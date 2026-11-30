@@ -32,6 +32,14 @@ The same applies while trying changes on your computer: run `npm run stamp`, the
 
 To redraw the icons, change `icons/make-icons.py` and run it. It needs Python with the Pillow library; nothing else does.
 
+## Phone scanner (optional)
+
+A phone can be the scanner for a computer running scanit. On the computer, choose **Phone scanner** in the top bar and scan the QR code it shows with the phone (or, on the phone, **Settings → Phone scanner → Scan a computer's code**). The computer keeps the records; the phone only scans, and each code it reads arrives on whatever scanning screen is open on the computer. On a phone or tablet, the option lives in Settings.
+
+The two devices find each other through PeerJS's free public server, then send scans directly to each other, encrypted (see the Phone scanner decision record in `docs/adr/`). Both need internet to link; the same Wi-Fi works best.
+
+`src/phone-link.js` (the link) and `src/phone-scanner.js` (its screens) are **identical in [scanit](https://github.com/jdlee77/scanit) and [shelfit](https://github.com/jdlee77/shelfit)**, as is `tests/unit/phone-link.test.js`. Change them in one repo and copy them to the other. PeerJS 1.5.5 and qrcode-generator 2.0.4 are copied into `vendor/`.
+
 ## How it's put together
 
 - `index.html`: the page.
