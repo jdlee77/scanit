@@ -92,5 +92,19 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
       + "Loading adds what's missing and never removes anything. Kits are not part of it."),
     el("div", { class: "file-actions" }, saveFile, el("label", { class: "file-button" }, "Load Settings file", loadInput)),
     madeBy(),
+    versionLine(),
   ];
+}
+
+/**
+ * "Version ad48ee38b0bf": the fingerprint of the copy of the app this phone is running (from the
+ * saved app-files.js), so you can tell when an update has arrived.
+ */
+function versionLine() {
+  const line = el("p", { class: "version" });
+  fetch("app-files.js")
+    .then(response => response.text())
+    .then(text => { line.textContent = `Version ${text.match(/APP_VERSION = "(\w+)"/)?.[1] ?? "unknown"}`; })
+    .catch(() => {});
+  return line;
 }

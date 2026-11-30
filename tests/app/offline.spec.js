@@ -243,3 +243,10 @@ test("while another scanit window is open, the new version waits, and the page s
     site.close();
   }
 });
+
+test("Settings shows the version this phone is running, matching app-files.js", async ({ page }) => {
+  const { readFileSync } = await import("node:fs");
+  const version = readFileSync(new URL("../../app-files.js", import.meta.url), "utf8").match(/APP_VERSION = "(\w+)"/)[1];
+  await page.goto("/#settings");
+  await expect(page.getByText(`Version ${version}`)).toBeVisible();
+});

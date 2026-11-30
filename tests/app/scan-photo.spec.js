@@ -87,26 +87,44 @@ test("zoom starts at 1.0×, with a flashlight and camera picker, where the phone
   await expect(picker.getByRole("option", { name: "Back Triple Camera (best for close-ups)" })).toHaveCount(1);
 });
 
-test("on Android, the camera starts as camera 0 facing back, whichever lens the phone gave first", async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__asks = [];
+/**
+ * Pretend to be Jon's Android phone, from its Camera Lab report: asking for "a back camera" gives
+ * camera 2, which won't start; "any camera" gives the front one; camera 0 facing back works.
+ * namedFromStart: the camera was allowed on an earlier visit, so the cameras have names at once.
+ */
+function androidPhone(page, { namedFromStart }) {
+  return page.addInitScript(named => {
+    window.__opened = [];
+    let allowed = named;
     const realAsk = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = constraints => { window.__asks.push(constraints.video); return realAsk(constraints); };
-    const realList = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
-    navigator.mediaDevices.enumerateDevices = async () => {
-      const real = (await realList()).find(d => d.kind === "videoinput");
-      const fake = (deviceId, label) => ({ deviceId, label, kind: "videoinput", groupId: "g" });
-      // The phone first gives its wide-angle lens (the pretend camera stands in for it).
-      return [fake("front", "camera2 1, facing front"), { deviceId: real.deviceId, label: "camera2 2, facing back", kind: "videoinput" },
-        fake("zero", "camera2 0, facing back")];
+    navigator.mediaDevices.getUserMedia = async ({ video }) => {
+      const id = video?.deviceId?.exact;
+      if (id === "cam0") { window.__opened.push("camera 0, facing back"); return realAsk({ video: true }); }
+      if (id === "cam2" || video?.facingMode) throw new DOMException("Could not start video source", "NotReadableError");
+      allowed = true;
+      window.__opened.push("camera 1, facing front");
+      return realAsk({ video: true });
     };
-  });
+    navigator.mediaDevices.enumerateDevices = async () => [
+      ["cam3", "camera 3, facing front"], ["cam1", "camera 1, facing front"],
+      ["cam2", "camera 2, facing back"], ["cam0", "camera 0, facing back"],
+    ].map(([deviceId, label]) => ({ deviceId: allowed ? deviceId : "", label: allowed ? label : "", kind: "videoinput", groupId: "g" }));
+  }, namedFromStart);
+}
+
+test("on an Android phone whose 'back camera' won't start, the camera opens as camera 0 facing back", async ({ page }) => {
+  await androidPhone(page, { namedFromStart: true });
   await openScanner(page);
   await cameraIsOn(page);
-  await expect.poll(() => page.evaluate(() => window.__asks.some(v => v?.deviceId?.exact === "zero"))).toBe(true);
-  // Asked for once, not over and over.
-  const asks = await page.evaluate(() => window.__asks.filter(v => v?.deviceId?.exact === "zero").length);
-  expect(asks).toBe(1);
+  // Straight to camera 0: not the front camera first.
+  await expect.poll(() => page.evaluate(() => window.__opened)).toEqual(["camera 0, facing back"]);
+});
+
+test("the very first time (no camera names yet), it moves from the front camera to camera 0 facing back", async ({ page }) => {
+  await androidPhone(page, { namedFromStart: false });
+  await openScanner(page);
+  await cameraIsOn(page);
+  await expect.poll(() => page.evaluate(() => window.__opened)).toEqual(["camera 1, facing front", "camera 0, facing back"]);
 });
 
 test("no zoom, flashlight or picker on a camera without them", async ({ page }) => {

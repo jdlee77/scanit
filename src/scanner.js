@@ -106,11 +106,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 /**
  * Open the camera, falling back to simpler requests when a phone refuses one. A refused
  * permission stops at once; other failures (camera busy, settings not supported) move on to the
- * next, simpler request after a short pause.
+ * next, simpler request after a short pause. A chosen camera is tried twice (in high resolution,
+ * then as it comes) before "a back camera": on some Android phones Chrome's back camera is one
+ * that won't start, and "any camera" after that is the front one.
  */
 async function openStream(deviceId) {
   const attempts = [
-    ...(deviceId ? [{ deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }] : []),
+    ...(deviceId ? [{ deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { deviceId: { exact: deviceId } }] : []),
     { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
     { facingMode: "environment" },
     true,
@@ -131,6 +134,11 @@ async function openStream(deviceId) {
 const isPermissionRefusal = error => error.name === "NotAllowedError" || error.name === "SecurityError";
 
 /** What to tell the user when the camera won't start, and what to do next. */
+/** The phone's cameras; their names are blank until the camera has been allowed. */
+async function cameraList() {
+  return (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === "videoinput");
+}
+
 function cameraProblem(error) {
   const fallback = "Meanwhile you can use Take a photo below, or go back and type the Serial in.";
   if (!error) return `This browser can't open the camera from a web page. ${fallback}`;
@@ -196,6 +204,12 @@ export function createScanner({ onRead, codes = "items" }) {
     ui.problem.hidden = true;
     if (!navigator.mediaDevices?.getUserMedia) return showProblem(cameraProblem(null), false);
     await wait(Math.max(0, stoppedAt + CAMERA_RELEASE_MS - Date.now()));
+    // Once the phone has allowed the camera, its cameras have names: go straight to camera 0
+    // facing back, rather than asking for "a back camera" and switching afterwards.
+    if (!cameraChosen) {
+      const start = startingCamera(await cameraList());
+      if (start) { deviceId = start.deviceId; cameraChosen = true; }
+    }
     try {
       stream = await openStream(deviceId);
     } catch (error) {
@@ -207,7 +221,7 @@ export function createScanner({ onRead, codes = "items" }) {
     await useTrack();
     // Camera names only appear once permission is granted.
     const cameras = await listCameras();
-    // The first time, move to camera 0 facing back if the phone gave another lens.
+    // The first time ever (no names before permission), move to camera 0 facing back if the phone gave another lens.
     if (!cameraChosen) {
       cameraChosen = true;
       const start = startingCamera(cameras);
@@ -251,8 +265,7 @@ export function createScanner({ onRead, codes = "items" }) {
   }
 
   async function listCameras() {
-    const cameras = (await navigator.mediaDevices.enumerateDevices().catch(() => []))
-      .filter(d => d.kind === "videoinput");
+    const cameras = await cameraList();
     const closeUp = closeUpCamera(cameras);
     ui.camera.replaceChildren(...cameras.map((c, i) => el("option", { value: c.deviceId },
       (c.label || `Camera ${i + 1}`) + (c === closeUp ? " (best for close-ups)" : ""))));
