@@ -40,6 +40,8 @@ The two devices find each other through PeerJS's free public server, then send s
 
 `src/phone-link.js` (the link), `src/phone-scanner.js` (its screens) and `src/layout.js` (the band on a phone and the sidebar on a computer, around every screen) are **identical in [scanit](https://github.com/jdlee77/scanit) and [shelfit](https://github.com/jdlee77/shelfit)**, as is `tests/unit/phone-link.test.js`. Change them in one repo and copy them to the other. PeerJS 1.5.5 and qrcode-generator 2.0.4 are copied into `vendor/`.
 
+To have each scan typed straight into Excel, or wherever a Windows PC's cursor is, rather than recorded in a Kit, use [typeit](https://github.com/jdlee77/typeit), which links a phone to a PC the same way: see [How it works](https://jdlee77.github.io/typeit/web/help.html).
+
 ## How it's put together
 
 - `index.html`: the page.
