@@ -17,7 +17,7 @@ The act of reading a barcode or QR code with the phone's camera to capture a Mod
 _Avoid_: using "scan" to mean the Item it produced
 
 **Model**:
-The product an Item is, such as "XTS 5000", scanned first when recording it, or skipped when there's no code to scan. Every Item has a place for one. Scanning a Model already recorded fills in the new Item's Field values from the last Item with that Model, to change if needed.
+The product an Item is, such as "XTS 5000", scanned first when recording it, or skipped when there's no code to scan. Every Item has a place for one. Scanning a Model already recorded fills in the new Item's Field values from the last Item with that Model, to change if needed. The first time a code is scanned as a Model in a Kit, it can be given a name (such as "XTS 5000" for a code like "H18UCF9PW6AN"), which that Kit then uses whenever the code is scanned again.
 _Avoid_: product, type, part number
 
 **Serial**:
