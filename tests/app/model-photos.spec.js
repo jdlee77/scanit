@@ -123,16 +123,19 @@ test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset
 
   // The Kit's own Photo, saved straight away.
   await page.getByText("Kit Photos").click();
-  await page.getByRole("group", { name: "Photos of Radio Cache 3" }).getByLabel("Add photo").setInputFiles(PICTURE);
+  await page.getByRole("group", { name: "Photos of Radio Cache 3" }).getByLabel("Choose photo").setInputFiles(PICTURE);
   await expect(page.getByRole("img", { name: "Photo 1 of Radio Cache 3" })).toBeVisible();
 
   // Two Photos on an Item; one deleted before saving.
   await page.getByRole("button", { name: "Type a Serial" }).click();
   await serialBox(page).fill("SN-1");
   const photos = page.getByRole("group", { name: "Photos of this Item" });
-  await photos.getByLabel("Add photo").setInputFiles(PICTURE);
+  // Take photo opens the phone's camera straight away; Choose photo picks one already on the phone.
+  await expect(photos.getByLabel("Take photo")).toHaveAttribute("capture", "environment");
+  await expect(photos.getByLabel("Choose photo")).not.toHaveAttribute("capture");
+  await photos.getByLabel("Take photo").setInputFiles(PICTURE);
   await expect(photos.getByRole("img")).toHaveCount(1);
-  await photos.getByLabel("Add photo").setInputFiles(PICTURE);
+  await photos.getByLabel("Choose photo").setInputFiles(PICTURE);
   await expect(photos.getByText("2 Photos (up to 5)")).toBeVisible();
   await photos.getByRole("button", { name: "Delete photo 2 of this Item" }).click();
   await expect(photos.getByRole("img")).toHaveCount(1);
@@ -154,12 +157,14 @@ test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset
   await page.goto("/#export");
   await expect(page.getByLabel(/Include photos in the workbook \(2 Photos/)).toBeChecked();
   let [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  await expect(page.getByRole("status")).toContainText("Downloaded"); // recorded, back on the Kit list
   let book = await openWorkbook(download);
   expect(book.getWorksheet("Radio Cache 3").getImages()).toHaveLength(2);
   expect(sheetRows(book.getWorksheet("Radio Cache 3"))[0][0]).toBe("Kit Photos");
   await page.goto("/#export");
   await page.getByLabel(/Include photos in the workbook/).uncheck();
   [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  await expect(page.getByRole("status")).toContainText("Downloaded");
   book = await openWorkbook(download);
   expect(book.getWorksheet("Radio Cache 3").getImages()).toHaveLength(0);
 

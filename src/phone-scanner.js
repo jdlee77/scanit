@@ -32,7 +32,7 @@ import { el, messageLine } from "./dom.js";
  * the phone and then presses the same button on the computer, so every rule and question is the app's own.
  * cameraArea(...children) is the same for a scanning screen: the phone keeps its camera on, with the
  * area's headings and buttons (such as "Skip Model") below it.
- * A file input marked data-phone-photo is shown on the phone as a button that takes a picture there;
+ * A file input marked data-phone-photo is shown on the phone as Take photo and Choose photo buttons;
  * the picture reaches the computer's input as a "phone-photo" event carrying it as a data: address.
  */
 export function phoneScanner(ctx) {
@@ -359,24 +359,28 @@ export function phoneScanner(ctx) {
         select.addEventListener("change", () => { phone.edits[item.key] = select.value; });
         nodes.push(el("label", { for: id }, item.label), select);
       } else if (item.kind === "photo") {
-        // Take (or choose) a picture here, and send it to the computer's form with what's been typed.
-        const input = el("input", { type: "file", id, accept: "image/*", capture: "environment", class: "visually-hidden" });
-        input.disabled = Boolean(phone.pressed);
-        input.addEventListener("change", async () => {
-          const file = input.files[0];
-          input.value = "";
-          if (!file || phone.pressed) return;
-          let picture;
-          try {
-            picture = await (ctx.preparePhoto ?? readAsDataUrl)(file);
-          } catch (error) {
-            console.error(error);
-            phone.lastAnswer = { ok: false, text: "That picture couldn't be used. Take it again." };
-            return ctx.render();
-          }
-          press(item, { [item.key]: picture });
-        });
-        nodes.push(el("label", { for: id, class: "file-button" }, item.label), input);
+        // Take a picture here (or choose one), and send it to the computer's form with what's been typed.
+        const row = el("div", { class: "row photo-buttons" });
+        for (const [suffix, text, extra] of [["take", "Take photo", { capture: "environment" }], ["choose", "Choose photo", {}]]) {
+          const input = el("input", { type: "file", id: `${id}-${suffix}`, accept: "image/*", class: "visually-hidden", ...extra });
+          input.disabled = Boolean(phone.pressed);
+          input.addEventListener("change", async () => {
+            const file = input.files[0];
+            input.value = "";
+            if (!file || phone.pressed) return;
+            let picture;
+            try {
+              picture = await (ctx.preparePhoto ?? readAsDataUrl)(file);
+            } catch (error) {
+              console.error(error);
+              phone.lastAnswer = { ok: false, text: "That picture couldn't be used. Take it again." };
+              return ctx.render();
+            }
+            press(item, { [item.key]: picture });
+          });
+          row.append(el("label", { for: input.id, class: `file-button${suffix === "choose" ? " secondary" : ""}` }, text), input);
+        }
+        nodes.push(row);
         buttons = null;
       } else if (item.kind === "button") {
         const button = el("button", {

@@ -78,7 +78,10 @@ test.describe("on a computer", () => {
     await expect(phoneForm.getByRole("heading", { name: "New Item" })).toBeVisible();
     await expect(phoneForm.getByRole("textbox", { name: "Serial" })).toHaveValue(CODE.text);
     await phoneForm.getByRole("textbox", { name: "Model" }).fill("APX 900");
-    await phoneForm.getByLabel("Add photo").setInputFiles(codePicture(MODEL.file));
+    // The computer offers only Choose photo; the phone, linked, can take one with its camera.
+    await expect(page.getByRole("group", { name: `Photos of ${CODE.text}` }).getByText("Take photo")).toHaveCount(0);
+    await expect(phoneForm.getByLabel("Take photo")).toHaveAttribute("capture", "environment");
+    await phoneForm.getByLabel("Take photo").setInputFiles(codePicture(MODEL.file));
     await expect(page.getByRole("group", { name: `Photos of ${CODE.text}` }).getByRole("img")).toHaveCount(1);
     await expect(phoneForm.getByText("1 Photo (up to 5)")).toBeVisible();
     await expect(phoneForm.getByRole("textbox", { name: "Model" })).toHaveValue("APX 900"); // kept while the Photo went over
