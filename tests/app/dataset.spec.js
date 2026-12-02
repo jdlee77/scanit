@@ -1,17 +1,14 @@
 // The dataset file: save everything on one device, then add it to, or replace, another's Kits.
 import { test, expect } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createKit, serialBox } from "./helpers.js";
+import { createKit, serialBox, start, SERIAL, field } from "./helpers.js";
 
 /** Record a Kit with two Items and a Make Field on this page, then save a dataset file from Settings. */
 async function saveDataset(page, testInfo) {
-  await page.goto("/#settings");
-  await page.getByLabel("New Field").fill("Make");
-  await page.getByRole("button", { name: "Add Field" }).click();
-  await page.goto("/#");
+  await start(page, [SERIAL, field("Make")]);
   await createKit(page, "Radio Cache 3");
   for (const [serial, make] of [["K9P2207731", "Motorola"], ["K9P2207732", "Kenwood"]]) {
-    await page.getByRole("button", { name: /Type a Serial|Save & type next/ }).first().click();
+    await page.getByRole("button", { name: /Type an Item|Save & type next/ }).first().click();
     await serialBox(page).fill(serial);
     await page.getByRole("textbox", { name: "Make" }).fill(make);
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -33,7 +30,7 @@ test("a dataset file saved on one device is added to another's Kits, keeping the
   expect(JSON.parse(text)).toMatchObject({ app: "scanit", kind: "dataset" });
 
   const other = await (await browser.newContext()).newPage();
-  await other.goto("/");
+  await start(other);
   await createKit(other, "Radio Cache 3");
   await other.goto("/#settings");
   await other.getByLabel("Load dataset file").setInputFiles(file);
@@ -44,7 +41,7 @@ test("a dataset file saved on one device is added to another's Kits, keeping the
   await other.goto("/#");
   await expect(other.locator(".kits .name")).toHaveText(["Radio Cache 3", "Radio Cache 3 (imported)"]);
   await other.locator(".kits a").filter({ hasText: "(imported)" }).click();
-  await expect(other.locator(".items .serial")).toHaveText(["K9P2207731", "K9P2207732"]);
+  await expect(other.locator(".items .item-title")).toHaveText(["K9P2207731", "K9P2207732"]);
   await other.locator(".items a").first().click();
   await expect(other.getByRole("textbox", { name: "Make" })).toHaveValue("Motorola"); // the Field came too
 });
@@ -52,7 +49,7 @@ test("a dataset file saved on one device is added to another's Kits, keeping the
 test("Replace mine asks first, naming what's lost, then puts the file's Kits in place of these", async ({ page, browser }, testInfo) => {
   const file = await saveDataset(page, testInfo);
   const other = await (await browser.newContext()).newPage();
-  await other.goto("/");
+  await start(other);
   await createKit(other, "Old Kit");
   await other.goto("/#settings");
   await other.getByLabel("Load dataset file").setInputFiles(file);
@@ -76,7 +73,7 @@ test("Replace mine asks first, naming what's lost, then puts the file's Kits in 
 });
 
 test("the Export screen saves a dataset file too, and a file that isn't one is turned away", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Kit A");
   await page.goto("/#export");
   await expect(page.getByRole("heading", { name: "Dataset file" })).toBeVisible();

@@ -1,13 +1,13 @@
 // The full Export: choose Kits, Share (or download where there's no Share), and export status.
 import { test, expect } from "@playwright/test";
-import { createKit, downloadExport, openWorkbook, serialBox, sheetRows } from "./helpers.js";
+import { createKit, downloadExport, openWorkbook, serialBox, sheetRows, start } from "./helpers.js";
 import ExcelJS from "exceljs";
 
 // Times are Pacific (the browser's time zone in playwright.config.js).
 const at = (h, m) => new Date(`2026-11-26T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00-08:00`);
 
 async function addSerial(page, serial) {
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill(serial);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("link", { name: `Edit ${serial}` })).toBeVisible();
@@ -15,7 +15,7 @@ async function addSerial(page, serial) {
 
 /** Three Kits, each with one Item, then back on the Kit list. */
 async function threeKits(page) {
-  await page.goto("/");
+  await start(page);
   for (const [name, serial] of [["Radios", "SN-1"], ["Laptops", "LT-1"], ["Spares", "SP-1"]]) {
     await createKit(page, name);
     await addSerial(page, serial);

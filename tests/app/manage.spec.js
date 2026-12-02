@@ -1,10 +1,10 @@
 // Keeping the record correct after the fact: edit and delete Items, duplicate warnings,
 // rename a Kit, Notes in the Export, and deleting a Kit.
 import { test, expect } from "@playwright/test";
-import { createKit, exportWorkbook, serialBox, sheetRows } from "./helpers.js";
+import { createKit, exportWorkbook, serialBox, sheetRows, start } from "./helpers.js";
 
 async function typeSerial(page, serial) {
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill(serial);
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
@@ -14,12 +14,12 @@ async function addSerial(page, serial) {
   await expect(page.getByRole("link", { name: `Edit ${serial}` })).toBeVisible();
 }
 
-const serials = page => page.locator(".items .serial");
+const serials = page => page.locator(".items .item-title");
 const backToKits = page => page.getByRole("link", { name: "All Kits" }).click();
 const openKit = (page, name) => page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
 
 test("edit and delete Items; they stay in scan order", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   for (const s of ["SN-1", "SN-2", "SN-3"]) await addSerial(page, s);
 
@@ -53,7 +53,7 @@ test("edit and delete Items; they stay in scan order", async ({ page }) => {
 });
 
 test("a Serial already in this Kit is refused, on adding and on editing", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   await addSerial(page, "SN-1");
   await addSerial(page, "SN-2");
@@ -73,7 +73,7 @@ test("a Serial already in this Kit is refused, on adding and on editing", async 
 });
 
 test("a Serial in another Kit warns, names that Kit, and saves only when confirmed", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   await addSerial(page, "SN-1");
   await backToKits(page);
@@ -84,7 +84,7 @@ test("a Serial in another Kit warns, names that Kit, and saves only when confirm
   await typeSerial(page, "SN-1");
   const warning = page.getByRole("alert");
   await expect(warning).toContainText("SN-1 is already in Radios");
-  await page.getByRole("button", { name: "Change the Serial" }).click();
+  await page.getByRole("button", { name: "Change it" }).click();
   await expect(warning).toBeHidden();
   await expect(serialBox(page)).toBeFocused();
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -109,7 +109,7 @@ test("a Serial in another Kit warns, names that Kit, and saves only when confirm
 });
 
 test("rename a Kit and add Notes; the Export shows them", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   await addSerial(page, "SN-1");
 
@@ -141,9 +141,9 @@ test("rename a Kit and add Notes; the Export shows them", async ({ page }) => {
   const book = await exportWorkbook(page);
   expect(book.worksheets.map(s => s.name)).toEqual(["Summary", "Radio Cache 3"]);
   const kitRows = sheetRows(book.getWorksheet("Radio Cache 3"));
-  expect(kitRows.slice(0, 3)).toEqual([["Shelf B2", null, null, null], ["One battery missing", null, null, null], [null, null, null, null]]);
-  expect(kitRows[3]).toEqual(["Model", "Model code", "Serial", "Scanned at"]);
-  expect(kitRows[4][2]).toBe("SN-1");
+  expect(kitRows.slice(0, 3)).toEqual([["Shelf B2", null], ["One battery missing", null], [null, null]]);
+  expect(kitRows[3]).toEqual(["Serial", "Scanned at"]);
+  expect(kitRows[4][0]).toBe("SN-1");
   const summary = sheetRows(book.getWorksheet("Summary"));
   expect(summary[0]).toEqual(["Kit name", "Created", "Item count", "Notes"]);
   expect(summary[1][3]).toBe("Shelf B2\nOne battery missing");
@@ -152,7 +152,7 @@ test("rename a Kit and add Notes; the Export shows them", async ({ page }) => {
 test("deleting a Kit asks on the page, naming the Kit and its Item count", async ({ page }) => {
   let browserDialog = false;
   page.on("dialog", dialog => { browserDialog = true; dialog.dismiss(); });
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   await addSerial(page, "SN-1");
   await addSerial(page, "SN-2");
@@ -180,7 +180,7 @@ test("deleting a Kit asks on the page, naming the Kit and its Item count", async
 });
 
 test("when a change can't be saved, the Edit Item screen says so and nothing changes", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radios");
   await addSerial(page, "SN-1");
   await addSerial(page, "SN-2");

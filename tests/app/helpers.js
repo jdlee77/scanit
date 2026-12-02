@@ -84,9 +84,25 @@ export function sheetRows(sheet) {
   return rows;
 }
 
-/** On the Model step of scanning, skip it, so the camera's next read is the Serial. */
-export async function skipModel(page) {
-  await expect(page.getByRole("heading", { level: 1, name: "Scan the Model" })).toBeVisible();
-  await page.getByRole("button", { name: "Skip Model" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Scan the Serial" })).toBeVisible();
+/** A Field as a Settings file holds it: Text, typed only, unless told otherwise. */
+export const field = (name, options = {}) => ({ name, type: "text", picks: [], scan: "off", ...options });
+/** The Serial most tests record: scanned first when Scan is tapped, Required and Unique. */
+export const SERIAL = field("Serial", { scan: "sequence", required: true, unique: true });
+/** Radios: a Model that names its codes and fills in the others, then the Serial, then Make. */
+export const RADIO_FIELDS = [field("Model", { scan: "sequence", namesCodes: true, fillsIn: true }), SERIAL, field("Make")];
+
+/**
+ * Open scanit with these Fields set up (just the Serial if left out), loaded from a Settings file
+ * the way a person would, then go to the Kit list.
+ */
+export async function start(page, fields = [SERIAL]) {
+  await page.goto("/#settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  if (fields.length) {
+    await page.getByLabel("Load Settings file").setInputFiles({ name: "fields.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ app: "scanit", kind: "settings", version: 1, fields })) });
+    await expect(page.getByRole("status")).toContainText(`added ${fields.length} Field`);
+  }
+  await page.goto("/#");
+  await expect(page.getByRole("heading", { level: 1, name: "Kits" })).toBeVisible();
 }
