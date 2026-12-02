@@ -108,6 +108,7 @@ test("Number, Choice and Long text Fields; Choices are set up on the Field's pag
   await start(page, [SERIAL, field("Count", { type: "number" }), field("Condition", { type: "choice", choices: ["Good"] }), field("Notes", { type: "longtext" })]);
   await page.goto("/#settings");
   await page.getByRole("link", { name: "Condition" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Condition" })).toBeVisible();
   await page.getByLabel("New Choice").fill("Broken");
   await page.getByRole("button", { name: "Add Choice" }).click();
   await expect(page.locator(".pick")).toHaveText(["Good", "Broken"]);
@@ -126,6 +127,7 @@ test("Number, Choice and Long text Fields; Choices are set up on the Field's pag
 
   await page.goto("/#settings");
   await page.getByRole("link", { name: "Condition" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Condition" })).toBeVisible();
   page.once("dialog", dialog => dialog.accept("Damaged"));
   await page.getByRole("button", { name: "Rename the Choice Broken" }).click();
   await expect(page.locator(".pick")).toHaveText(["Good", "Damaged"]);
@@ -142,6 +144,7 @@ test("a Field's type changes only when its values fit; renaming, Pick lists and 
 
   await page.goto("/#settings");
   await page.getByRole("link", { name: "Make" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Make" })).toBeVisible();
   await page.getByLabel("Type", { exact: true }).selectOption({ label: "Number" });
   await expect(page.getByRole("alert")).toContainText("1 saved value in Radios isn't a Number, so Make stays Text");
   await expect(page.getByLabel("Type", { exact: true })).toHaveValue("text");
@@ -163,6 +166,7 @@ test("a Field's type changes only when its values fit; renaming, Pick lists and 
   // Removing asks first, saying how many saved values go.
   await page.goto("/#settings");
   await page.getByRole("link", { name: "Manufacturer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Manufacturer" })).toBeVisible();
   let question = "";
   page.once("dialog", dialog => { question = dialog.message(); dialog.dismiss(); });
   await page.getByRole("button", { name: "Remove this Field" }).click();
