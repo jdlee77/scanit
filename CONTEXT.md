@@ -25,8 +25,12 @@ The full contents of the code identifying one unit of equipment, scanned or type
 _Avoid_: barcode, code, ID
 
 **Field**:
-A named detail recorded for every Item besides its Model and Serial, such as Make or Asset Tag. There is one shared list of Fields for all Kits. A Field marked Scannable can have its value scanned as well as typed.
+A named detail recorded for every Item, such as Model, Serial, Make or Asset Tag. There is one shared list of Fields for all Kits, set up by the user in Settings; a new install has none. Each Field has a Field type, and options for how it works, such as Scannable (its value can be scanned as well as typed).
 _Avoid_: column, property, attribute
+
+**Field type**:
+What kind of value a Field holds, which decides how it's entered and how it appears in the Export: Text (one line, with a Pick list), Number, Date, Yes/No, Choice (one of a fixed list of Choices set up in Settings) or Long text (several lines).
+_Avoid_: format, kind, input type
 
 **Pick list**:
 The remembered values for one Field, growing each time a new value is entered, offered back as choices later.
