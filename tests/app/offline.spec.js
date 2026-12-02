@@ -5,7 +5,7 @@ import { mkdtempSync, cpSync, readFileSync, writeFileSync, mkdirSync, rmSync } f
 import { tmpdir } from "node:os";
 import { join, extname, dirname } from "node:path";
 import { SCAN_VIDEO } from "./fake-camera.js";
-import { FAKE_CAMERA_ARGS, createKit, serialBox, openWorkbook, sheetRows } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, createKit, serialBox, openWorkbook, sheetRows, skipModel } from "./helpers.js";
 import { ROOT, readAppFiles, appFilesText } from "../../tools/app-version.js";
 
 test.use({ launchOptions: { args: [...FAKE_CAMERA_ARGS, `--use-file-for-fake-video-capture=${SCAN_VIDEO}`] } });
@@ -33,7 +33,8 @@ test("after a first visit, scanit opens, scans and exports with the network off"
   await expect(page.getByRole("heading", { level: 1, name: "Basement Cage" })).toBeVisible();
 
   // Scanning needs the code reader and its .wasm file, both kept on the phone.
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
   await expect(serialBox(page)).not.toHaveValue("", { timeout: 20000 });
   const serial = await serialBox(page).inputValue();
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -47,7 +48,7 @@ test("after a first visit, scanit opens, scans and exports with the network off"
   ]);
   const book = await openWorkbook(download);
   expect(book.worksheets.map(s => s.name)).toEqual(["Summary", "Basement Cage"]);
-  expect(sheetRows(book.getWorksheet("Basement Cage")).slice(1).map(r => r[0])).toEqual(["TYPED-1", serial]);
+  expect(sheetRows(book.getWorksheet("Basement Cage")).slice(1).map(r => r[2])).toEqual(["TYPED-1", serial]);
 });
 
 test("Chrome finds scanit installable: valid manifest, icons and offline support", async ({ page }) => {

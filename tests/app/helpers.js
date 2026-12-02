@@ -83,3 +83,10 @@ export function sheetRows(sheet) {
   });
   return rows;
 }
+
+/** On the Model step of scanning, skip it, so the camera's next read is the Serial. */
+export async function skipModel(page) {
+  await expect(page.getByRole("heading", { level: 1, name: "Scan the Model" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip Model" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Scan the Serial" })).toBeVisible();
+}

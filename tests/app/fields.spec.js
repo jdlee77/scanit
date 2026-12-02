@@ -38,20 +38,20 @@ async function typeItem(page, serial, values = {}, button = "Save") {
 
 test("set up Fields, record Items using Pick lists, and see them in the Export", async ({ page }) => {
   await openSettings(page);
-  for (const name of ["Make", "Model", "Condition"]) await addField(page, name);
+  for (const name of ["Make", "Type", "Condition"]) await addField(page, name);
   await page.getByRole("button", { name: "Move Condition up" }).click();
-  await expect(fieldNames(page)).toHaveText(["Make", "Condition", "Model"]);
+  await expect(fieldNames(page)).toHaveText(["Make", "Condition", "Type"]);
 
   await newKit(page, "Radios");
   await page.getByRole("button", { name: "Type a Serial" }).click();
-  // The Item form shows every Field, in Settings order, below the Serial; the first Item starts blank.
-  await expect(page.locator(".field-input label")).toHaveText(["Make", "Condition", "Model"]);
-  for (const name of ["Make", "Condition", "Model"]) await expect(field(page, name)).toHaveValue("");
-  await typeItem(page, "SN-1", { Make: "Motorola", Condition: "Good", Model: "APX 6000" }, "Save & type next");
+  // The Item form shows every Field, in Settings order, below the Model and Serial; the first Item starts blank.
+  await expect(page.locator(".field-input label")).toHaveText(["Model", "Serial", "Make", "Condition", "Type"]);
+  for (const name of ["Make", "Condition", "Type"]) await expect(field(page, name)).toHaveValue("");
+  await typeItem(page, "SN-1", { Make: "Motorola", Condition: "Good", Type: "APX 6000" }, "Save & type next");
 
   // The next Item starts with the previous Item's values.
   await expect(field(page, "Make")).toHaveValue("Motorola");
-  await expect(field(page, "Model")).toHaveValue("APX 6000");
+  await expect(field(page, "Type")).toHaveValue("APX 6000");
   await typeItem(page, "SN-2", { Condition: "Fair" }, "Save & type next");
 
   // Pick lists show alphabetically and narrow as you type.
@@ -74,16 +74,16 @@ test("set up Fields, record Items using Pick lists, and see them in the Export",
 
   const book = await exportWorkbook(page);
   const radios = sheetRows(book.getWorksheet("Radios"));
-  expect(radios.map(r => r.slice(0, 4))).toEqual([
-    ["Serial", "Make", "Condition", "Model"],
+  expect(radios.map(r => r.slice(2, 6))).toEqual([
+    ["Serial", "Make", "Condition", "Type"],
     ["SN-1", "Motorola", "Good", "APX 6000"],
     ["SN-2", "Motorola", "Fair", "APX 6000"],
     ["SN-3", "Motorola", "Good", "APX 6000"],
   ]);
-  expect(radios[0][4]).toBe("Scanned at");
-  expect(radios[1][4]).toBeInstanceOf(Date);
-  expect(sheetRows(book.getWorksheet("Laptops")).map(r => r.slice(0, 4))).toEqual([
-    ["Serial", "Make", "Condition", "Model"],
+  expect(radios[0][6]).toBe("Scanned at");
+  expect(radios[1][6]).toBeInstanceOf(Date);
+  expect(sheetRows(book.getWorksheet("Laptops")).map(r => r.slice(2, 6))).toEqual([
+    ["Serial", "Make", "Condition", "Type"],
     ["LT-1", null, null, null],
   ]);
 });
@@ -91,9 +91,9 @@ test("set up Fields, record Items using Pick lists, and see them in the Export",
 test("rename and remove Fields and Pick list values in Settings", async ({ page }) => {
   await openSettings(page);
   await addField(page, "Make");
-  await addField(page, "Model");
+  await addField(page, "Type");
   await newKit(page, "Radios");
-  await typeItem(page, "SN-1", { Make: "Motorlla", Model: "APX 6000" });
+  await typeItem(page, "SN-1", { Make: "Motorlla", Type: "APX 6000" });
 
   // Fix the typo in the Pick list: saved Items keep what they had.
   await openSettings(page);
@@ -104,11 +104,11 @@ test("rename and remove Fields and Pick list values in Settings", async ({ page 
 
   page.once("dialog", dialog => dialog.accept("Manufacturer"));
   await page.getByRole("button", { name: "Rename Make", exact: true }).click();
-  await expect(fieldNames(page)).toHaveText(["Manufacturer", "Model"]);
+  await expect(fieldNames(page)).toHaveText(["Manufacturer", "Type"]);
 
   let book = await exportWorkbook(page);
-  expect(sheetRows(book.getWorksheet("Radios")).map(r => r.slice(0, 3))).toEqual([
-    ["Serial", "Manufacturer", "Model"],
+  expect(sheetRows(book.getWorksheet("Radios")).map(r => r.slice(2, 5))).toEqual([
+    ["Serial", "Manufacturer", "Type"],
     ["SN-1", "Motorlla", "APX 6000"],
   ]);
 
@@ -121,17 +121,17 @@ test("rename and remove Fields and Pick list values in Settings", async ({ page 
   // Removing a Field asks first and says what will happen.
   let question = "";
   page.once("dialog", dialog => { question = dialog.message(); dialog.dismiss(); });
-  await page.getByRole("button", { name: "Remove Model", exact: true }).click();
+  await page.getByRole("button", { name: "Remove Type", exact: true }).click();
   expect(question).toContain("will no longer appear in Items or Exports");
-  await expect(fieldNames(page)).toHaveText(["Manufacturer", "Model"]);
+  await expect(fieldNames(page)).toHaveText(["Manufacturer", "Type"]);
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Remove Model", exact: true }).click();
+  await page.getByRole("button", { name: "Remove Type", exact: true }).click();
   await expect(fieldNames(page)).toHaveText(["Manufacturer"]);
 
   book = await exportWorkbook(page);
   expect(sheetRows(book.getWorksheet("Radios"))).toEqual([
-    ["Serial", "Manufacturer", "Scanned at"],
-    ["SN-1", "Motorlla", expect.any(Date)],
+    ["Model", "Model code", "Serial", "Manufacturer", "Scanned at"],
+    [null, null, "SN-1", "Motorlla", expect.any(Date)],
   ]);
 });
 
@@ -147,7 +147,7 @@ test("a blank or repeated Field name is refused", async ({ page }) => {
 test("save a Settings file and load it on another phone", async ({ page, browser }) => {
   await openSettings(page);
   await addField(page, "Make");
-  await addField(page, "Model");
+  await addField(page, "Type");
   await newKit(page, "Radio Cache 3");
   await typeItem(page, "SN-1", { Make: "Motorola" });
 
@@ -159,7 +159,7 @@ test("save a Settings file and load it on another phone", async ({ page, browser
   expect(download.suggestedFilename()).toMatch(/^scanit-settings-\d{4}-\d\d-\d\d\.json$/);
   const file = await download.path();
   const text = readFileSync(file, "utf8");
-  expect(JSON.parse(text).fields).toEqual([{ name: "Make", picks: ["Motorola"] }, { name: "Model", picks: [] }]);
+  expect(JSON.parse(text).fields).toEqual([{ name: "Make", picks: ["Motorola"] }, { name: "Type", picks: [] }]);
   expect(text).not.toContain("Radio Cache 3");
 
   // The other phone: a fresh browser profile with a Field of its own.
@@ -169,7 +169,7 @@ test("save a Settings file and load it on another phone", async ({ page, browser
   await addField(other, "Condition");
   await other.getByLabel("Load Settings file").setInputFiles(file);
   await expect(other.getByRole("status")).toContainText("added 2 Fields and 1 Pick list value");
-  await expect(fieldNames(other)).toHaveText(["Condition", "Make", "Model"]);
+  await expect(fieldNames(other)).toHaveText(["Condition", "Make", "Type"]);
 
   // Loading again adds nothing new, and never brings Kits over.
   await other.getByLabel("Load Settings file").setInputFiles(file);

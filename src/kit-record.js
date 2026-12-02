@@ -1,4 +1,4 @@
-// Kit record: every rule about Kits, Items, Fields and Pick lists lives here.
+// Kit record: every rule about Kits, Items, Models, Photos, Fields and Pick lists lives here.
 // Pure: no page, camera or storage access. The caller passes in the time ("now"),
 // and the whole record turns into one plain JSON document for the Store.
 
@@ -22,25 +22,57 @@ const refused = reason => ({ outcome: REFUSED, reason });
 const done = extra => ({ outcome: DONE, ...extra });
 const listOf = names => new Intl.ListFormat("en", { type: "conjunction" }).format(names);
 
+/** The most Photos an Item, or a Kit, can hold. */
+export const MAX_PHOTOS = 5;
+// Model and Serial are part of every Item, so no Field may take their names.
+const BUILT_IN = ["Model", "Model code", "Serial"];
+
 // ---- Checking a dataset's shape (it may come from a file) ---------------------------
 const isText = v => typeof v === "string";
 const isOptional = (v, check) => v === undefined || check(v);
 const isTextMap = v => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isText);
+const isPhoto = p => p && isText(p.id) && Number.isFinite(p.width) && Number.isFinite(p.height);
+const isPhotos = v => Array.isArray(v) && v.length <= MAX_PHOTOS && v.every(isPhoto);
 const isItem = i => i && isText(i.id) && isText(i.serial) && cleanText(i.serial) && isText(i.scannedAt)
-  && isOptional(i.format, isText) && isOptional(i.values, isTextMap);
+  && isOptional(i.format, isText) && isOptional(i.values, isTextMap)
+  && isOptional(i.model, isText) && isOptional(i.modelCode, isText) && isOptional(i.photos, isPhotos);
 const isKit = k => k && isText(k.id) && isText(k.name) && cleanText(k.name) && isText(k.createdAt)
-  && isOptional(k.notes, isText) && Array.isArray(k.items) && k.items.every(isItem);
-const isField = f => f && isText(f.id) && isText(f.name) && Array.isArray(f.picks) && f.picks.every(isText);
+  && isOptional(k.notes, isText) && Array.isArray(k.items) && k.items.every(isItem)
+  && isOptional(k.modelNames, isTextMap) && isOptional(k.photos, isPhotos);
+const isField = f => f && isText(f.id) && isText(f.name) && Array.isArray(f.picks) && f.picks.every(isText)
+  && isOptional(f.scannable, v => typeof v === "boolean");
 /** Whether doc is a whole record, as toJSON gives it. */
 const isDataset = doc => doc && Array.isArray(doc.kits) && doc.kits.every(isKit) && Array.isArray(doc.fields) && doc.fields.every(isField);
 
 export class KitRecord {
   #kits;
-  #fields; // [{ id, name, picks: [value] }], in Settings order
+  #fields; // [{ id, name, picks: [value], scannable? }], in Settings order
+  // A Kit: { id, name, createdAt, notes?, items, modelNames?: { [Model code]: name }, photos?, exportedAt?, changedSinceExport? }
+  // An Item: { id, serial, scannedAt, format?, model?, modelCode?, values, photos? }
+  // A Photo (of an Item or Kit): { id, width, height }; the picture itself is kept by the app, by id.
 
   constructor(doc) {
     this.#kits = copy(doc?.kits ?? []);
     this.#fields = copy(doc?.fields ?? []);
+    this.#modelFieldToModel();
+  }
+
+  /**
+   * Before Model was built in, it could be a Field called Model: move its values into each Item's
+   * Model (where the Item has none) and remove the Field, so Model never shows twice.
+   */
+  #modelFieldToModel() {
+    const old = this.#fields.find(f => sameText(cleanText(f.name), "Model"));
+    if (!old) return;
+    for (const kit of this.#kits) {
+      for (const item of kit.items) {
+        const value = cleanText(item.values?.[old.id]);
+        if (value && !cleanText(item.model)) item.model = value;
+        delete item.values?.[old.id];
+      }
+    }
+    this.#fields = this.#fields.filter(f => f !== old);
+    this.#markAllChanged();
   }
 
   static fromJSON(doc) {
@@ -117,14 +149,18 @@ export class KitRecord {
    *   call again with confirmed: true to add it anyway.
    * format: the code format the Serial was read from (kept for reference, not exported);
    * leave it out for a typed Serial. values: { [fieldId]: text }; only the Serial is required.
+   * model: the Model as shown; modelCode: the code it was scanned from, if it was (see nameModel).
+   * photos: [{ id, width, height }], up to MAX_PHOTOS.
    * Each new value joins its Field's Pick list.
    */
-  addItem(kitId, serial, now, { format, values = {}, confirmed = false } = {}) {
+  addItem(kitId, serial, now, { format, values = {}, confirmed = false, model, modelCode, photos = [] } = {}) {
     const kit = this.#kitOrThrow(kitId);
     const clean = cleanText(serial);
-    const problem = this.#serialProblem(kit, clean, null, confirmed);
+    const problem = this.#serialProblem(kit, clean, null, confirmed) ?? photosProblem(photos);
     if (problem) return problem;
     const item = { id: newId(), serial: clean, scannedAt: now, values: this.#cleanValues(values), ...(format && { format }) };
+    setModel(item, model, modelCode);
+    setPhotos(item, photos);
     this.#growPickLists(item.values);
     kit.items.push(item);
     this.#markChanged(kit);
@@ -135,15 +171,20 @@ export class KitRecord {
    * Change a saved Item's Serial and Field values. It keeps its place in scan order and its
    * scanned-at time. Same outcomes and duplicate rules as addItem, with "done" for success.
    * A changed Serial no longer counts as read from a code, so its format is dropped.
+   * model, modelCode and photos replace the Item's (left out: none).
    */
-  editItem(kitId, itemId, serial, { values = {}, confirmed = false } = {}) {
+  editItem(kitId, itemId, serial, { values = {}, confirmed = false, model, modelCode, photos = [] } = {}) {
     const kit = this.#kitOrThrow(kitId);
     const item = this.#itemOrThrow(kit, itemId);
     const clean = cleanText(serial);
-    const problem = this.#serialProblem(kit, clean, item, confirmed);
+    const problem = this.#serialProblem(kit, clean, item, confirmed) ?? photosProblem(photos);
     if (problem) return problem;
     const newValues = this.#cleanValues(values);
-    if (clean !== item.serial || JSON.stringify(newValues) !== JSON.stringify(this.#cleanValues(item.values ?? {}))) {
+    const before = JSON.stringify([item.model, item.modelCode, item.photos ?? []]);
+    setModel(item, model, modelCode);
+    setPhotos(item, photos);
+    if (clean !== item.serial || JSON.stringify(newValues) !== JSON.stringify(this.#cleanValues(item.values ?? {}))
+      || JSON.stringify([item.model, item.modelCode, item.photos ?? []]) !== before) {
       this.#markChanged(kit);
     }
     if (clean !== item.serial) delete item.format;
@@ -160,6 +201,92 @@ export class KitRecord {
     kit.items = kit.items.filter(i => i.id !== itemId);
     this.#markChanged(kit);
     return done();
+  }
+
+  /** Replace a Kit's own Photos (not its Items'): [{ id, width, height }], up to MAX_PHOTOS. */
+  setKitPhotos(kitId, photos) {
+    const kit = this.#kitOrThrow(kitId);
+    const problem = photosProblem(photos);
+    if (problem) return problem;
+    if (JSON.stringify(kit.photos ?? []) !== JSON.stringify(photos)) this.#markChanged(kit);
+    setPhotos(kit, photos);
+    return done();
+  }
+
+  /** The id of every Photo of every Kit and Item: the pictures the app must keep. */
+  photoIds() {
+    return this.#kits.flatMap(k => [...(k.photos ?? []), ...k.items.flatMap(i => i.photos ?? [])]).map(p => p.id);
+  }
+
+  // ---- Models ------------------------------------------------------------------
+
+  /**
+   * The name this Kit gives a scanned Model code, or undefined if it hasn't been asked yet.
+   * (A code kept as it is has itself as its name.)
+   */
+  modelName(kitId, code) {
+    return this.#kitOrThrow(kitId).modelNames?.[cleanText(code)];
+  }
+
+  /** The name a Model code was given last, in any Kit (to offer when another Kit first scans it), or "". */
+  suggestedModelName(code) {
+    const clean = cleanText(code);
+    for (const kit of [...this.#kits].reverse()) {
+      const name = kit.modelNames?.[clean];
+      if (name !== undefined && name !== clean) return name;
+    }
+    return "";
+  }
+
+  /**
+   * Name a Model code in this Kit (blank: keep the code as the name). Every Item in this Kit
+   * scanned with that code takes the name, so a typo is fixed in one place.
+   */
+  nameModel(kitId, code, name) {
+    const kit = this.#kitOrThrow(kitId);
+    const cleanCode = cleanText(code);
+    if (!cleanCode) return refused("There's no Model code to name.");
+    const cleanName = cleanText(name) || cleanCode;
+    if (kit.modelNames?.[cleanCode] === cleanName) return done();
+    kit.modelNames = { ...kit.modelNames, [cleanCode]: cleanName };
+    for (const item of kit.items) {
+      if (item.modelCode === cleanCode && item.model !== cleanName) { item.model = cleanName; this.#markChanged(kit); }
+    }
+    return done();
+  }
+
+  /** This Kit's named Model codes: [{ code, name, items }] (items: how many of its Items have it), by name. */
+  modelNames(kitId) {
+    const kit = this.#kitOrThrow(kitId);
+    return Object.entries(kit.modelNames ?? {})
+      .map(([code, name]) => ({ code, name, items: kit.items.filter(i => i.modelCode === code).length }))
+      .sort((a, b) => alphabetical(a.name, b.name));
+  }
+
+  /**
+   * The Field values of the latest Item (in any Kit) with this Model, for a new Item to start with,
+   * or null if there's none. Matched by Model code when there is one, else by the Model as typed (any case).
+   */
+  valuesForModel({ model, modelCode } = {}) {
+    const code = cleanText(modelCode), typed = cleanText(model);
+    if (!code && !typed) return null;
+    const same = i => code ? i.modelCode === code : !i.modelCode && sameText(cleanText(i.model), typed);
+    const latest = this.#kits.flatMap(k => k.items).filter(same)
+      .sort((a, b) => a.scannedAt.localeCompare(b.scannedAt)).at(-1);
+    return latest ? this.#cleanValues(latest.values ?? {}) : null;
+  }
+
+  /** Models recorded before to offer while one is typed: those containing what's typed, alphabetical. */
+  matchingModels(typed) {
+    const text = cleanText(typed);
+    const models = new Map();
+    for (const kit of this.#kits) for (const item of kit.items) {
+      const model = cleanText(item.model);
+      if (model) models.set(model.toLocaleLowerCase(), model);
+    }
+    return [...models.values()]
+      .filter(m => m.toLocaleLowerCase().includes(text.toLocaleLowerCase()) && !sameText(m, text))
+      .sort(alphabetical);
   }
 
   // ---- Export status ---------------------------------------------------------
@@ -242,6 +369,14 @@ export class KitRecord {
     return done();
   }
 
+  /** Mark a Field Scannable (its value can be scanned as well as typed), or not. */
+  setScannable(fieldId, scannable) {
+    const field = this.#findField(fieldId);
+    if (scannable) field.scannable = true;
+    else delete field.scannable;
+    return done();
+  }
+
   /** Remove a Field. Its values go from every Item too, so they no longer appear in Exports. */
   removeField(fieldId) {
     this.#fields = this.#fields.filter(f => f.id !== fieldId);
@@ -269,14 +404,15 @@ export class KitRecord {
 
   // ---- Settings ----------------------------------------------------------------
 
-  /** The Settings: Fields and their Pick lists, by name. Never any Kits. */
+  /** The Settings: Fields (and which are Scannable) and their Pick lists, by name. Never any Kits. */
   settings() {
-    return { fields: this.fields().map(({ name, picks }) => ({ name, picks })) };
+    return { fields: this.fields().map(({ name, picks, scannable }) => ({ name, picks, ...(scannable && { scannable }) })) };
   }
 
   /**
    * Merge loaded Settings into these: Fields are matched by name; missing Fields and Pick list
-   * values are added; nothing is removed, and Kits are never touched.
+   * values are added, and a Field Scannable there becomes Scannable here; nothing is removed, and
+   * Kits are never touched. (A Field called Model, from before Model was built in, is skipped.)
    * { outcome: "done", added: { fields, values } } or { outcome: "refused", reason }.
    */
   mergeSettings(settings) {
@@ -285,9 +421,9 @@ export class KitRecord {
       typeof f?.name === "string" && (f.picks === undefined || (Array.isArray(f.picks) && f.picks.every(p => typeof p === "string"))));
     if (!valid) return refused("That isn't a scanit Settings file.");
     const added = { fields: 0, values: 0 };
-    for (const { name, picks = [] } of incoming) {
+    for (const { name, picks = [], scannable } of incoming) {
       const clean = cleanText(name);
-      if (!clean) continue;
+      if (!clean || BUILT_IN.some(b => sameText(b, clean))) continue;
       let field = this.#fields.find(f => sameText(f.name, clean));
       if (!field) {
         field = { id: newId(), name: clean, picks: [] };
@@ -296,6 +432,7 @@ export class KitRecord {
         added.fields++;
       }
       for (const value of picks) if (this.#addPick(field, value)) added.values++;
+      if (scannable === true) field.scannable = true;
     }
     return done({ added });
   }
@@ -315,11 +452,16 @@ export class KitRecord {
    * Add a checked dataset to this record: its Kits are added as new Kits (one whose name is
    * already used gets "(imported)" after it), with their Items and Notes but not their Export
    * marks; its Fields are matched by name, and missing Fields and Pick list values are added.
-   * Nothing here is removed. { outcome: "done", kits, items, fields } (counts added) or "refused".
+   * Nothing here is removed. { outcome: "done", kits, items, fields, photoIds } (counts added, and
+   * { [their Photo id]: new id } for storing the pictures) or "refused".
    */
   addDataset(doc) {
     const check = KitRecord.checkDataset(doc);
     if (check.outcome === REFUSED) return check;
+    doc = new KitRecord(doc).toJSON(); // a file from before Model was built in may have a Model Field
+    // Their Photo ids -> new ones, so each added Photo is a picture of its own (photoIds in the result).
+    const photoIds = {};
+    const photos = list => list?.length ? { photos: list.map(p => ({ ...p, id: (photoIds[p.id] ??= newId()) })) } : {};
     // Their Field ids -> ours, adding Fields we don't have.
     const fieldIds = {};
     let fields = 0;
@@ -328,7 +470,7 @@ export class KitRecord {
       if (!name) continue;
       let mine = this.#fields.find(f => sameText(f.name, name));
       if (!mine) {
-        mine = { id: newId(), name, picks: [] };
+        mine = { id: newId(), name, picks: [], ...(theirs.scannable && { scannable: true }) };
         this.#fields.push(mine);
         this.#markAllChanged();
         fields++;
@@ -340,15 +482,19 @@ export class KitRecord {
       this.#kits.push({
         id: newId(), name: this.#importedName(cleanText(kit.name)), createdAt: kit.createdAt,
         ...(cleanText(kit.notes) && { notes: cleanText(kit.notes) }),
+        ...(kit.modelNames && Object.keys(kit.modelNames).length && { modelNames: { ...kit.modelNames } }),
+        ...photos(kit.photos),
         items: kit.items.map(item => {
           const values = {};
           for (const [id, value] of Object.entries(item.values ?? {})) if (fieldIds[id] && cleanText(value)) values[fieldIds[id]] = cleanText(value);
           this.#growPickLists(values);
-          return { id: newId(), serial: item.serial, scannedAt: item.scannedAt, ...(item.format && { format: item.format }), values };
+          const added = { id: newId(), serial: item.serial, scannedAt: item.scannedAt, ...(item.format && { format: item.format }), values };
+          setModel(added, item.model, item.modelCode);
+          return { ...added, ...photos(item.photos) };
         }),
       });
     }
-    return done({ kits: check.kits, items: check.items, fields });
+    return done({ kits: check.kits, items: check.items, fields, photoIds });
   }
 
   /** A Kit name not already used: the name itself, else "name (imported)", "name (imported 2)"... */
@@ -418,6 +564,8 @@ export class KitRecord {
 
   #fieldNameProblem(name, except) {
     if (!name) return "Give the Field a name first.";
+    const builtIn = BUILT_IN.find(b => sameText(b, name));
+    if (builtIn) return `Every Item already has a ${builtIn}, so it can't be a Field too.`;
     if (this.#fields.some(f => f !== except && sameText(f.name, name))) return `There's already a Field called ${name}.`;
     return null;
   }
@@ -443,4 +591,23 @@ export class KitRecord {
     field.picks.push(clean);
     return true;
   }
+}
+
+// ---- Item and Kit helpers --------------------------------------------------------
+
+/** Set (or, if blank, remove) an Item's Model, and the code it was scanned from. */
+function setModel(item, model, modelCode) {
+  const name = cleanText(model), code = cleanText(modelCode);
+  if (name || code) item.model = name || code; else delete item.model;
+  if (code) item.modelCode = code; else delete item.modelCode;
+}
+
+function setPhotos(holder, photos) {
+  if (photos.length) holder.photos = photos.map(({ id, width, height }) => ({ id, width, height }));
+  else delete holder.photos;
+}
+
+function photosProblem(photos) {
+  if (!Array.isArray(photos) || !photos.every(isPhoto)) throw new Error("Photos must be [{ id, width, height }]");
+  return photos.length > MAX_PHOTOS ? refused(`Up to ${MAX_PHOTOS} Photos fit. Delete one to add another.`) : null;
 }

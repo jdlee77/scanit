@@ -78,11 +78,11 @@ test("create a Kit, type Serials in, reload, and Export a workbook", async ({ pa
     ["EOC Laptops", cellTime(9, 20), 0],
   ]);
   expect(rows(book.getWorksheet("Radio Cache 3"))).toEqual([
-    ["Serial", "Scanned at"],
-    ["SN-001", cellTime(9, 5)],
-    ["SN-002", cellTime(9, 9)],
+    ["Model", "Model code", "Serial", "Scanned at"],
+    [undefined, undefined, "SN-001", cellTime(9, 5)],
+    [undefined, undefined, "SN-002", cellTime(9, 9)],
   ]);
-  expect(rows(book.getWorksheet("EOC Laptops"))).toEqual([["Serial", "Scanned at"]]);
+  expect(rows(book.getWorksheet("EOC Laptops"))).toEqual([["Model", "Model code", "Serial", "Scanned at"]]);
 });
 
 test("a blank Serial or Kit name is not saved", async ({ page }) => {

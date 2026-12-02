@@ -19,7 +19,7 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
 
   const fieldList = fields.length
     ? el("ol", { class: "fields" }, ...fields.map((field, i) => fieldRow(field, i)))
-    : el("p", { class: "empty" }, "No Fields yet. Add one, such as Make or Model, to record it for every Item.");
+    : el("p", { class: "empty" }, "No Fields yet. Add one, such as Make or Asset Tag, to record it for every Item.");
 
   function fieldRow(field, index) {
     const button = (label, ariaLabel, onClick, disabled = false) => {
@@ -38,6 +38,11 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
         button("Remove", `Remove ${value} from ${field.name}`, () => change(record.removePick(field.id, value))))))
       : el("p", { class: "small" }, "Empty. Values entered on the Item form are added here.");
 
+    const scannable = el("input", { type: "checkbox", id: `scannable-${field.id}` });
+    scannable.checked = Boolean(field.scannable);
+    scannable.addEventListener("change", () => change(record.setScannable(field.id, scannable.checked),
+      scannable.checked ? `${field.name} is Scannable: the Item form has a Scan button for it.` : `${field.name} is no longer Scannable.`));
+
     return el("li", { class: "field-row" },
       el("div", { class: "field-head" },
         el("span", { class: "name" }, field.name),
@@ -53,6 +58,7 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
               change(record.removeField(field.id), `Removed the Field ${field.name}.`);
             }
           }))),
+      el("div", { class: "scannable" }, scannable, el("label", { for: scannable.id }, `Scannable: ${field.name} has a barcode or QR code to scan`)),
       el("details", {}, el("summary", {}, `${field.name} Pick list (${plural(field.picks.length, "value")})`), picks));
   }
 
@@ -81,7 +87,8 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
     el("h1", {}, "Settings"),
     messageLine(message),
     el("h2", {}, "Fields"),
-    el("p", { class: "small" }, "Every Kit uses these Fields. Items and the Export show them in this order, after the Serial. "
+    el("p", { class: "small" }, "Every Kit uses these Fields. Items and the Export show them in this order, after the Model and Serial. "
+      + "Tick Scannable for a Field whose value has its own barcode or QR code, such as an Asset Tag. "
       + "Adding, renaming, moving or removing a Field changes every Kit's sheet, so exported Kits will show "
       + "\"Changed since export\"."),
     fieldList,
@@ -89,7 +96,7 @@ export function settingsScreen({ record, save, render, message, phoneSection = [
     ...phoneSection,
     el("h2", {}, "Settings file"),
     el("p", { class: "small" },
-      "Save your Fields and Pick lists to a file, to keep a copy or load them on another phone. "
+      "Save your Fields (and which are Scannable) and Pick lists to a file, to keep a copy or load them on another phone. "
       + "Loading adds what's missing and never removes anything. Kits are not part of it."),
     el("div", { class: "file-actions" }, saveFile, el("label", { class: "file-button" }, "Load Settings file", loadInput)),
     ...datasetSection,

@@ -182,6 +182,9 @@ export function createScanner({ onRead, codes = "items" }) {
   let stream = null, track = null, deviceId = null, stoppedAt = 0;
   let cameraChosen = false; // a camera picked from the list (or the starting camera) is kept from then on
   let scanning = false, loopRunning = false, busy = false, pausedUntil = 0, lastActivity = 0, strategyIndex = 0;
+  // While the camera is starting: the start, shared by any scan() asked for meanwhile (only one camera opens).
+  let opening = null;
+  let wanted = false; // false once stop() is called; a camera that finishes starting after that closes again
 
   /** Open the camera if it isn't open, and start (or carry on) reading. Call during a tap. */
   async function scan() {
@@ -189,8 +192,11 @@ export function createScanner({ onRead, codes = "items" }) {
     ui.hint.textContent = HINT;
     loadReader(codes).catch(() => showProblem(
       "The code reader didn't load. Reload the page and try again. Meanwhile you can type the Serial in."));
+    wanted = true;
     if (!stream) {
-      if (!(await openCamera())) return;
+      opening ??= openCamera().finally(() => { opening = null; });
+      if (!(await opening)) return;
+      if (!wanted) { closeCamera(); return; } // stopped while it was starting
     } else {
       await ui.video.play().catch(() => {}); // re-shown after the Item form
     }
@@ -420,7 +426,7 @@ export function createScanner({ onRead, codes = "items" }) {
     element: ui.root,
     scan,
     /** Close the camera. */
-    stop() { closeCamera(); ui.problem.hidden = true; ui.photoStatus.textContent = ""; },
+    stop() { wanted = false; closeCamera(); ui.problem.hidden = true; ui.photoStatus.textContent = ""; },
   };
 }
 
