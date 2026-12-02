@@ -172,6 +172,9 @@ button.danger { background: var(--error); color: var(--bg); }
 .photos:empty { display: none; }
 .photos li { display: grid; gap: 0.3rem; justify-items: center; }
 .add-photo { margin: 0; }
+.photo-buttons { flex-wrap: wrap; }
+.photo-buttons .file-button { margin: 0; }
+.photo-buttons .file-button:not(.secondary) { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 img.thumb { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 0.5rem; border: 1px solid var(--line);
   background: var(--line); cursor: zoom-in; }
 img.thumb.small { width: 3rem; height: 3rem; flex: none; }

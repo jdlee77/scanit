@@ -1,5 +1,6 @@
 // Photos on screen: shrinking a picture from the camera or the device to keep, showing kept
-// pictures (small, and full size), and the "Add photo" strip used on the Item form and the Kit page.
+// pictures (small, and full size), and the Photos strip (Take photo, Choose photo) used on the Item
+// form and the Kit page.
 // Which Photos belong to what is the Kit record's job; the pictures themselves are in the Store.
 import { el, plural } from "./dom.js";
 
@@ -75,23 +76,30 @@ export function photoViewer(store) {
 }
 
 /**
- * The Photos strip: the Photos so far (each with Delete), and "Add photo", which takes a picture
- * with the camera or chooses one on the device. It updates in place, without redrawing the screen.
+ * The Photos strip: the Photos so far (each with Delete), "Take photo", which opens the camera
+ * straight away, and "Choose photo", which picks one already on the device. (A computer shows only
+ * Choose photo: its browser can't open a camera this way.) It updates in place, without redrawing the screen.
  * { photos (to start with), max, label (what they're of, e.g. "K9P2207731"), viewer, keep(file) ->
  *   Promise<photo> (shrinks and stores a picture), onChange(photos), onProblem(text) }
  * Returns { element, photos() }.
- * A linked Phone scanner sees "Add photo" too: what it takes arrives as a "phone-photo" event
- * on the input, carrying the picture as a data: address.
+ * A linked Phone scanner gets Take photo and Choose photo too: what it sends arrives as a
+ * "phone-photo" event on the Choose photo input, carrying the picture as a data: address.
  */
 export function photoStrip({ photos: start = [], max, label, viewer, keep, onChange = () => {}, onProblem = () => {} }) {
   let photos = [...start];
   let busy = false;
-  const id = `add-photo-${Math.random().toString(36).slice(2, 8)}`;
-  const input = el("input", { type: "file", id, accept: "image/*", class: "visually-hidden", "data-phone-photo": "" });
-  const addLabel = el("label", { for: id, class: "file-button add-photo" }, "Add photo");
+  const id = `photo-${Math.random().toString(36).slice(2, 8)}`;
+  // capture asks the phone for its camera, not its photo picker (some Android phones offer no camera otherwise).
+  const takeInput = el("input", { type: "file", id: `${id}-take`, accept: "image/*", capture: "environment", class: "visually-hidden" });
+  const takeLabel = el("label", { for: takeInput.id, class: "file-button add-photo" }, "Take photo");
+  const input = el("input", { type: "file", id: `${id}-choose`, accept: "image/*", class: "visually-hidden", "data-phone-photo": "" });
+  const chooseLabel = el("label", { for: input.id, class: "file-button add-photo secondary" }, "Choose photo");
+  const onComputer = matchMedia("(min-width: 900px) and (pointer: fine)").matches;
+  const buttons = el("div", { class: "row photo-buttons" }, ...(onComputer ? [] : [takeLabel]), chooseLabel);
   const list = el("ul", { class: "photos" });
   const count = el("p", { class: "small photo-count" });
-  const element = el("div", { class: "photo-strip", role: "group", "aria-label": `Photos of ${label}` }, count, list, addLabel, input);
+  const element = el("div", { class: "photo-strip", role: "group", "aria-label": `Photos of ${label}` },
+    count, list, buttons, ...(onComputer ? [] : [takeInput]), input);
 
   async function add(file) {
     if (!file || busy || photos.length >= max) return;
@@ -117,11 +125,11 @@ export function photoStrip({ photos: start = [], max, label, viewer, keep, onCha
     }));
     count.textContent = busy ? "Adding the photo…" : photos.length ? `${plural(photos.length, "Photo")} (up to ${max})` : "No Photos yet.";
     const full = photos.length >= max;
-    addLabel.hidden = full;
-    input.disabled = full || busy;
+    buttons.hidden = full;
+    input.disabled = takeInput.disabled = full || busy;
   }
 
-  input.addEventListener("change", () => { const file = input.files[0]; input.value = ""; add(file); });
+  for (const box of [takeInput, input]) box.addEventListener("change", () => { const file = box.files[0]; box.value = ""; add(file); });
   input.addEventListener("phone-photo", event => {
     const blob = dataUrlToBlob(event.detail);
     if (blob) add(blob); else onProblem("The phone's picture didn't arrive whole. Take it again.");

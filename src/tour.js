@@ -101,7 +101,7 @@ export const TOUR_STEPS = [
     title: "Add Photos",
     intro: "Add up to five Photos to each Item, and five to the Kit itself: the label, the condition, the whole case.",
     points: [
-      "On the Item form, tap Add photo to take one, or choose one already on the device.",
+      "On the Item form, tap Take photo to use the camera, or Choose photo for one already on the device.",
       "For the Kit, open Kit Photos on the Kit's page. They're saved as soon as you add them.",
       "Photos are made smaller to save space, and still clear enough to read a label. Tap one to see it full size.",
       "Export and the Dataset file ask whether to include the Photos. Including them makes the file bigger.",
