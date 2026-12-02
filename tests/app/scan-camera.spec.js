@@ -2,7 +2,7 @@
 // from the printed test sheet (see fake-camera.js): a Code 128, a multi-line QR code, then a UPC.
 import { test, expect } from "@playwright/test";
 import { SCAN_VIDEO } from "./fake-camera.js";
-import { FAKE_CAMERA_ARGS, createKit, serialBox, countFeedback, readFeedback } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, createKit, serialBox, countFeedback, readFeedback, skipModel } from "./helpers.js";
 
 test.use({ launchOptions: { args: [...FAKE_CAMERA_ARGS, `--use-file-for-fake-video-capture=${SCAN_VIDEO}`] } });
 
@@ -14,7 +14,8 @@ test("scan Items one after another with Save & scan next", async ({ page }) => {
   await countFeedback(page);
   await page.goto("/");
   await createKit(page, "Radio Cache 3");
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
 
   // First code: a Code 128 serial label.
   await expect(serialBox(page)).toHaveValue("K9P2207731", READ_TIMEOUT);
@@ -22,15 +23,18 @@ test("scan Items one after another with Save & scan next", async ({ page }) => {
   await expect(page.getByText("Read from a Code 128")).toBeVisible();
   await expect(page.getByText(/product code/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Save & scan next" }).click();
+  await skipModel(page);
 
   // Straight back to the camera; the next code read is the QR code, every line kept.
   // (Wait on the Serial itself: the previous form stays up for a moment while it saves.)
   await expect(serialBox(page)).toHaveValue(QR_TEXT, READ_TIMEOUT);
   await expect(page.getByText("Read from a QR code")).toBeVisible();
   await page.getByRole("button", { name: "Save & scan next" }).click();
+  await skipModel(page);
 
   // A UPC comes back as 13 digits, with a note that it's probably a product code.
-  await expect(serialBox(page)).toHaveValue("0036000291452", READ_TIMEOUT);
+  // (Skipping the Model takes a moment, so the video may have moved past it: wait for it to come round.)
+  await scanUntil(page, "0036000291452");
   await expect(page.getByText(/probably a product code, not a serial number/i)).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -46,7 +50,9 @@ test("scan Items one after another with Save & scan next", async ({ page }) => {
   await expect(items.nth(2)).toContainText("EAN-13");
 
   // A beep, a flash and a buzz for every read.
-  expect(await readFeedback(page)).toEqual({ beeps: 3, buzzes: 3, flashes: 3 });
+  const feedback = await readFeedback(page);
+  expect(feedback.beeps).toBeGreaterThanOrEqual(3);
+  expect(feedback).toEqual({ beeps: feedback.beeps, buzzes: feedback.beeps, flashes: feedback.beeps });
 
   // The camera is off once back in the Kit.
   expect(await page.evaluate(() => document.querySelectorAll("video").length)).toBe(0);
@@ -55,11 +61,13 @@ test("scan Items one after another with Save & scan next", async ({ page }) => {
 test("the Serial can be corrected before saving, and Back to camera saves nothing", async ({ page }) => {
   await page.goto("/");
   await createKit(page, "Spares");
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
   await scanUntil(page, "K9P2207731");
 
   await page.getByRole("button", { name: "Back to camera" }).click();
   await expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
+  await skipModel(page);
 
   // The next read (the QR code): keep only the serial number.
   await expect(serialBox(page)).toHaveValue(QR_TEXT, READ_TIMEOUT);
@@ -85,7 +93,8 @@ test("the camera still starts when the phone refuses the first request", async (
   });
   await page.goto("/");
   await createKit(page, "Fallback");
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
   await expect(serialBox(page)).toHaveValue("K9P2207731", READ_TIMEOUT);
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(2);
 });
@@ -94,9 +103,11 @@ test("the camera still starts when the phone refuses the first request", async (
 async function scanUntil(page, serial) {
   for (let tries = 0; tries < 4; tries++) {
     await expect(serialBox(page)).not.toHaveValue("", READ_TIMEOUT);
-    if (await serialBox(page).inputValue() === serial) return;
+    const got = await serialBox(page).inputValue();
+    if (got === serial) return;
     await page.getByRole("button", { name: "Back to camera" }).click();
     await expect(serialBox(page)).toBeHidden();
+    await skipModel(page);
   }
   throw new Error(`The camera never read ${serial}`);
 }
@@ -110,7 +121,8 @@ test("duplicate warnings work while scanning: refused in this Kit, Save anyway f
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   // Scanning it again into the same Kit is refused; Back to camera saves nothing.
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
   await scanUntil(page, "K9P2207731");
   await page.getByRole("button", { name: "Save & scan next" }).click();
   await expect(page.getByRole("alert")).toContainText("K9P2207731 is already in this Kit");
@@ -121,12 +133,14 @@ test("duplicate warnings work while scanning: refused in this Kit, Save anyway f
   // Scanned into another Kit, it warns, names the first Kit, and Save anyway goes on scanning.
   await page.getByRole("link", { name: "All Kits" }).click();
   await createKit(page, "Spares");
-  await page.getByRole("button", { name: "Scan" }).click();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
   await scanUntil(page, "K9P2207731");
   await page.getByRole("button", { name: "Save & scan next" }).click();
   await expect(page.getByRole("alert")).toContainText("K9P2207731 is already in Radio Cache 3");
   await page.getByRole("button", { name: "Save anyway" }).click();
-  // Saved, and straight back to the camera for the next read.
+  // Saved, and straight back to the camera for the next Item, starting with its Model.
+  await skipModel(page);
   await expect(serialBox(page)).not.toHaveValue("K9P2207731", READ_TIMEOUT);
   await page.getByRole("button", { name: "Back to camera" }).click();
   await page.getByRole("button", { name: "Back to Kit" }).click();

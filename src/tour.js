@@ -17,7 +17,7 @@ export const TOUR_STEPS = [
       + "by scanning each Item's barcode or QR code. When you're done, Export sends it all as one Excel workbook.",
     points: [
       "A Kit is a named group of equipment you record together.",
-      "An Item is one piece of equipment, identified by its Serial.",
+      "An Item is one piece of equipment: its Model, its Serial, and any Photos.",
       "Use it on a phone on its own, or on a computer with your phone as the scanner.",
       "Everything stays on this device until you Export it.",
     ],
@@ -33,10 +33,11 @@ export const TOUR_STEPS = [
   },
   {
     title: "Set up your Fields",
-    intro: "Fields are the details you record for every Item besides its Serial, such as Make, Model or Condition. "
+    intro: "Fields are the details you record for every Item besides its Model and Serial, such as Make, Asset Tag or Condition. "
       + "Set them up once in Settings and every Kit uses them.",
     points: [
       "Open Settings, type a name under New Field, then tap Add Field.",
+      "Tick Scannable for a Field with its own barcode or QR code, such as an Asset Tag: the Item form gets a Scan button for it.",
       "Use ↑ and ↓ to set the order. The Item form and the Export show Fields in this order.",
       "Rename or remove a Field any time. Removing one also removes its values from saved Items.",
     ],
@@ -65,10 +66,11 @@ export const TOUR_STEPS = [
   },
   {
     title: "Scan Items",
-    intro: "Open a Kit, tap Scan, and point the camera at a label so the code sits inside the white box.",
+    intro: "Open a Kit and tap Scan. Scan the Model's code first, then the Serial: point the camera so each code sits inside the white box.",
     points: [
-      "When it reads a code it beeps, flashes and buzzes, then shows the Item form.",
-      "Check the Serial, fill in the Fields, then tap Save & scan next to keep going.",
+      "Each read beeps, flashes and buzzes. After the Model, it asks for the Serial, then shows the Item form.",
+      "No Model code? Tap Skip Model, and type the Model on the form if you know it.",
+      "Check the Item form, fill in the Fields, then tap Save & scan next to keep going.",
       "The camera starts on the phone's main back lens at 1.0×. Use the Zoom slider for small labels, "
         + "or choose another lens from the Camera list.",
       "Struggling to read one? Tap the picture for a still shot, turn on the flashlight, or use Take a photo. "
@@ -77,11 +79,32 @@ export const TOUR_STEPS = [
     ],
   },
   {
+    title: "Name each Model once",
+    intro: "The first time a Kit scans a Model code, scanit asks what to call it, such as XTS 5000 for H18UCF9PW6AN. "
+      + "The Kit remembers, so the next radio is just Model, Serial, Save.",
+    points: [
+      "Type a name and tap Use this name, or tap Keep code to show the code itself.",
+      "Another Kit asks again, offering the name you used last time.",
+      "Spotted a typo? Open Model names at the bottom of the Kit and tap Rename: every Item with that code follows.",
+      "The Export has the Model, and the code it was scanned from, beside the Serial.",
+    ],
+  },
+  {
     title: "Values carry over",
-    intro: "Each new Item starts with the previous Item's Field values, so a box of identical radios only needs each Serial scanned.",
+    intro: "A Model you've recorded before fills in the Fields from its last Item. Otherwise a new Item starts with the previous Item's values.",
     points: [
       "Change only what's different, then save.",
-      "Only the Serial is required; leave any Field blank.",
+      "Only the Serial is required; leave the Model or any Field blank.",
+    ],
+  },
+  {
+    title: "Add Photos",
+    intro: "Add up to five Photos to each Item, and five to the Kit itself: the label, the condition, the whole case.",
+    points: [
+      "On the Item form, tap Add photo to take one, or choose one already on the device.",
+      "For the Kit, open Kit Photos on the Kit's page. They're saved as soon as you add them.",
+      "Photos are made smaller to save space, and still clear enough to read a label. Tap one to see it full size.",
+      "Export and the Dataset file ask whether to include the Photos. Including them makes the file bigger.",
     ],
   },
   {
@@ -100,7 +123,8 @@ export const TOUR_STEPS = [
     intro: "Once linked, you can record a whole Kit from the phone without touching the computer.",
     points: [
       "Open a Kit on the computer. The phone shows its Scan button: tap it to start the camera.",
-      "Each scan opens the Item form on both screens. Fill it in on the phone and tap Save & scan next.",
+      "The phone scans the Model, then the Serial, with Skip Model under its camera. A new Model is named on the computer.",
+      "The Item form then opens on both screens. Fill it in on the phone, add Photos with its camera, and tap Save & scan next.",
       "The computer lists the Kit's Items as they arrive, newest first, with the latest marked.",
       "Anything the computer won't save, such as a Serial already in the Kit, shows on the phone too.",
       "Tap Stop on the phone, or Use this computer's camera instead on the computer, to unlink. Nothing is kept on the phone.",
@@ -110,7 +134,7 @@ export const TOUR_STEPS = [
     title: "Fix mistakes",
     intro: "Nothing is final: you can correct a Kit at any time.",
     points: [
-      "Tap any Item in a Kit to change its Serial or Fields, or to delete it.",
+      "Tap any Item in a Kit to change its Model, Serial, Fields or Photos, or to delete it.",
       "To move an Item to another Kit, delete it, then scan it into the other Kit.",
       "scanit won't save the same Serial twice in one Kit. If it's already in another Kit, it tells you which, "
         + "and you can tap Save anyway.",
@@ -123,7 +147,7 @@ export const TOUR_STEPS = [
     points: [
       "Tap Export. Untick any Kits to leave out, then tap Export again.",
       "On a phone, the Share menu opens: send the workbook by email, Teams, Drive and so on. On a computer, it downloads.",
-      "The workbook has a Summary sheet, then one sheet per Kit.",
+      "The workbook has a Summary sheet, then one sheet per Kit, with the Photos beside their Items if included.",
       "Each Kit shows Not exported yet, Exported or Changed since export, and a reminder counts the Kits still to send.",
     ],
   },

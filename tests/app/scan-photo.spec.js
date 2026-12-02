@@ -1,7 +1,7 @@
 // Reading codes from photos, the camera controls, and what happens when the camera won't start.
 // The fake camera here is Chromium's default test pattern, which holds no code.
 import { test, expect } from "@playwright/test";
-import { FAKE_CAMERA_ARGS, TEST_CODES, codePicture, createKit, serialBox } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, TEST_CODES, codePicture, createKit, serialBox, skipModel } from "./helpers.js";
 
 test.use({ launchOptions: { args: FAKE_CAMERA_ARGS } });
 
@@ -10,8 +10,8 @@ const FORMAT_SHOWN = { QRCode: "QR code", EAN13: "EAN-13", Code128: "Code 128", 
 async function openScanner(page, kitName = "Photos") {
   await page.goto("/");
   await createKit(page, kitName);
-  await page.getByRole("button", { name: "Scan" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Scan Items" })).toBeVisible();
+  await page.getByRole("button", { name: "Scan", exact: true }).click();
+  await skipModel(page);
 }
 
 const cameraIsOn = page => expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
@@ -28,6 +28,7 @@ test("every code on the test sheet reads from a photo", async ({ page }) => {
     await expect(page.getByText(/probably a product code/i), code.file).toHaveCount(code.format === "EAN13" ? 1 : 0);
     await page.getByRole("button", { name: "Save & scan next" }).click();
     await expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
+    await skipModel(page);
   }
   await page.getByRole("button", { name: "Back to Kit" }).click();
   await expect(page.getByRole("listitem")).toHaveCount(TEST_CODES.length);
@@ -184,6 +185,7 @@ test("a Serial trimmed from the read keeps its code format; one replaced by hand
   await expect(serialBox(page)).toHaveValue("S/N 20B4471X");
   await serialBox(page).fill("20B4471X");
   await page.getByRole("button", { name: "Save & scan next" }).click();
+  await skipModel(page);
 
   await page.getByLabel("Take a photo").setInputFiles(codePicture("EAN13-0036000291452.png"));
   await expect(serialBox(page)).toHaveValue("0036000291452");

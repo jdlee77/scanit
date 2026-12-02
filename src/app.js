@@ -185,7 +185,7 @@ function exportScreen(message) {
   const exportButton = el("button", { type: "submit", class: "export" }, "Export");
   const count = el("p", { class: "small" });
   const problemSlot = el("div", { class: "problem-slot" });
-  const include = includePhotosChoice(record.photoIds().length, "export-photos");
+  const include = includePhotosChoice(record.photoIds().length, "export-photos", "workbook");
   let sharing = false; // while the Share menu is open, another tap would make a second file
   const chosen = () => boxes.filter(b => b.checked).map(b => b.value);
   const showCount = () => {
@@ -408,10 +408,8 @@ function itemFormScreen(kit, message) {
   const saveOnly = el("button", { type: "button", class: "secondary" }, "Save");
   const leave = el("button", { type: "button", class: "secondary" }, mode.leave);
   const form = itemForm({ kit, draft, focusModel: mode.focusModel, buttons: [saveAndNext, saveOnly, leave] });
-  let saving = false; // a second quick tap mustn't save the Item twice
 
   async function saveItem(thenNext, confirmed = false) {
-    if (saving) return;
     form.sync();
     // Keep the code format only if the Serial still comes from what was read (e.g. a trimmed prefix);
     // a Serial replaced by hand counts as typed in.
@@ -420,9 +418,8 @@ function itemFormScreen(kit, message) {
     const result = record.addItem(kit.id, serial, draft.at ?? new Date().toISOString(),
       { format, values: draft.values, confirmed, model: draft.model, modelCode: draft.modelCode, photos: draft.photos });
     if (form.stopFor(result, () => saveItem(thenNext, true))) return;
-    saving = true;
-    if (!(await save())) { saving = false; return; }
-    if (adding?.draft !== draft) return; // left the form already
+    if (!(await save())) return;
+    if (adding?.draft !== draft) return; // a second quick tap left the form already
     adding.lastItemId = result.item.id;
     if (!thenNext) { stopAdding(); return render(); }
     mode.next(kit.id);
@@ -438,7 +435,7 @@ function itemFormScreen(kit, message) {
   return [phones.formArea(
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "New Item"),
-    draft.format ? el("p", { class: "meta" }, `Serial ${readFrom(draft.format).toLowerCase()}`) : "",
+    draft.format ? el("p", { class: "meta" }, `Serial ${readFrom(draft.format, true)}`) : "",
     messageLine(message),
     product || "",
     form.element,
@@ -480,7 +477,7 @@ function itemEditScreen(kit, item, message) {
   return [
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "Edit Item"),
-    el("p", { class: "meta" }, item.format ? `Serial ${readFrom(item.format).toLowerCase()}` : "Serial typed in", " · ",
+    el("p", { class: "meta" }, item.format ? `Serial ${readFrom(item.format, true)}` : "Serial typed in", " · ",
       el("time", { datetime: item.scannedAt }, formatDateTime(item.scannedAt))),
     messageLine(message),
     form.element,
@@ -737,11 +734,14 @@ function startTyping(kitId) {
   render();
 }
 
-/** Move the new Item on to a step: the camera looks for its code, or the form opens. */
+/**
+ * Move the new Item on to a step: the camera looks for its code, or the form opens. (The camera
+ * stays open behind the form, paused, so the next Item's scan starts straight away.)
+ */
 function goToStep(step) {
   adding.step = step;
   render();
-  if (step === "form") scanner.stop(); else scanner.scan();
+  if (step !== "form") scanner.scan();
 }
 
 /** The Model as named, from this code, and the Field values its latest Item had (if known). */
@@ -757,7 +757,6 @@ function askModelName(kitId, code, done) {
   const known = record.modelName(kitId, code);
   if (known !== undefined) return done(known);
   naming = { kitId, code, suggestion: record.suggestedModelName(code), done };
-  scanner.stop();
   render();
 }
 
@@ -866,6 +865,7 @@ async function save() {
     console.error(error);
     // Go back to what's stored, so the screen never shows a change the phone doesn't have.
     try { record = KitRecord.fromJSON(await store.load()); } catch (loadError) { console.error(loadError); }
+    editing = null;
     render("That change could not be saved on this phone. Try again; if it keeps failing, Export now.");
     return false;
   }
@@ -905,7 +905,7 @@ function unsentWarning(kit) {
 
 // "a Code 128", "an EAN-13" (UPC is said "you-pee-see", so it takes "a").
 const withArticle = name => `${/^[AEIO]/i.test(name) ? "an" : "a"} ${name}`;
-const readFrom = format => `Read from ${withArticle(formatName(format))}`;
+const readFrom = (format, midSentence = false) => `${midSentence ? "read" : "Read"} from ${withArticle(formatName(format))}`;
 const kitLink = kit => `#kit/${encodeURIComponent(kit.id)}`;
 const itemLink = (kit, item) => `${kitLink(kit)}/item/${encodeURIComponent(item.id)}`;
 const DATE = { year: "numeric", month: "short", day: "numeric" };

@@ -141,9 +141,9 @@ test("rename a Kit and add Notes; the Export shows them", async ({ page }) => {
   const book = await exportWorkbook(page);
   expect(book.worksheets.map(s => s.name)).toEqual(["Summary", "Radio Cache 3"]);
   const kitRows = sheetRows(book.getWorksheet("Radio Cache 3"));
-  expect(kitRows.slice(0, 3)).toEqual([["Shelf B2", null], ["One battery missing", null], [null, null]]);
-  expect(kitRows[3]).toEqual(["Serial", "Scanned at"]);
-  expect(kitRows[4][0]).toBe("SN-1");
+  expect(kitRows.slice(0, 3)).toEqual([["Shelf B2", null, null, null], ["One battery missing", null, null, null], [null, null, null, null]]);
+  expect(kitRows[3]).toEqual(["Model", "Model code", "Serial", "Scanned at"]);
+  expect(kitRows[4][2]).toBe("SN-1");
   const summary = sheetRows(book.getWorksheet("Summary"));
   expect(summary[0]).toEqual(["Kit name", "Created", "Item count", "Notes"]);
   expect(summary[1][3]).toBe("Shelf B2\nOne battery missing");

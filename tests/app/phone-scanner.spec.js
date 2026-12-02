@@ -6,6 +6,7 @@ import { FAKE_CAMERA_ARGS, codePicture, createKit, serialBox } from "./helpers.j
 test.use({ launchOptions: { args: FAKE_CAMERA_ARGS } });
 const { viewport, userAgent } = devices["Desktop Chrome"];
 const CODE = { file: "Code128-K9P2207731.png", text: "K9P2207731" };
+const MODEL = { file: "Code39-CS9921847.png", text: "CS9921847" };
 
 test.describe("on a computer", () => {
   test.use({ viewport, userAgent, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
@@ -28,20 +29,30 @@ test.describe("on a computer", () => {
     return phone;
   }
 
-  test("link a phone by its QR code; its scans open the computer's Item form", async ({ page, context }) => {
+  test("link a phone by its QR code; its scans give the computer the Model, then the Serial", async ({ page, context }) => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
     await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
-    await page.getByRole("button", { name: "Scan" }).click();
+    await page.getByRole("button", { name: "Scan", exact: true }).click();
     await expect(page.getByRole("region", { name: "Phone scanner" })).toContainText("Scanning with your phone");
-    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning the Model for Radio Cache 3");
 
+    // The Model: a code this Kit hasn't seen, so the computer asks what to call it.
+    await phone.getByLabel("Take a photo").setInputFiles(codePicture(MODEL.file));
+    await expect(phone.locator(".sent")).toHaveText(`Sent ${MODEL.text} ✓`);
+    await expect(page.getByRole("heading", { level: 1, name: "New Model" })).toBeVisible();
+    await page.getByLabel("Name for this Model").fill("XTS 5000");
+    await page.getByRole("button", { name: "Use this name" }).click();
+
+    // Then the Serial.
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning the Serial for Radio Cache 3");
     await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
-    await expect(phone.locator(".sent")).toHaveText(`Sent ${CODE.text} ✓`);
     await expect(serialBox(page)).toHaveValue(CODE.text);
-    await expect(page.getByText("Read from a Code 128")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Model", exact: true })).toHaveValue("XTS 5000");
+    await expect(page.getByText("Model code CS9921847")).toBeVisible();
+    await expect(page.getByText("Serial read from a Code 128")).toBeVisible();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: CODE.text })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: CODE.text })).toContainText("XTS 5000");
 
     // Back on the Kit, not scanning: the phone offers the Kit's Scan button instead of its camera.
     const phoneForm = phone.getByRole("form", { name: "The computer's form" });
@@ -49,27 +60,40 @@ test.describe("on a computer", () => {
     await expect(phone.getByRole("region", { name: "Camera" })).toHaveCount(0);
   });
 
-  test("the phone fills in and saves each Item, seeing the computer's refusals, without touching the computer", async ({ page, context }) => {
+  test("the phone scans, fills in, adds Photos and saves each Item, seeing the computer's refusals, without touching the computer", async ({ page, context }) => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
     await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
     const phoneForm = phone.getByRole("form", { name: "The computer's form" });
-    await phoneForm.getByRole("button", { name: "Scan" }).click();
-    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
+    await phoneForm.getByRole("button", { name: "Scan", exact: true }).click();
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning the Model for Radio Cache 3");
 
-    // A scan opens the New Item form on the phone too; saved from there, the phone scans the next.
+    // No Model code on this one: Skip Model, under the phone's camera.
+    await expect(phone.getByRole("region", { name: "Camera" })).toBeVisible();
+    await phoneForm.getByRole("button", { name: "Skip Model" }).click();
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning the Serial for Radio Cache 3");
+
+    // A scan opens the New Item form on the phone too; a Photo taken there goes to the computer.
     await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
     await expect(phoneForm.getByRole("heading", { name: "New Item" })).toBeVisible();
     await expect(phoneForm.getByRole("textbox", { name: "Serial" })).toHaveValue(CODE.text);
+    await phoneForm.getByRole("textbox", { name: "Model" }).fill("APX 900");
+    await phoneForm.getByLabel("Add photo").setInputFiles(codePicture(MODEL.file));
+    await expect(page.getByRole("group", { name: `Photos of ${CODE.text}` }).getByRole("img")).toHaveCount(1);
+    await expect(phoneForm.getByText("1 Photo (up to 5)")).toBeVisible();
+    await expect(phoneForm.getByRole("textbox", { name: "Model" })).toHaveValue("APX 900"); // kept while the Photo went over
     await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
     await expect(phone.locator(".sent")).toHaveText("Saved ✓");
-    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning into Radio Cache 3");
-    // The computer lists what's been scanned, newest first, the last one marked.
+    await expect(phone.locator(".phone-bar")).toHaveText("Linked to computer · scanning the Model for Radio Cache 3");
+    // The computer lists what's been scanned, newest first, the last one marked, with its Photo.
     const list = page.getByRole("region", { name: "Items in Radio Cache 3" });
     await expect(list.getByRole("heading")).toHaveText("Radio Cache 3 · 1 Item");
     await expect(list.locator("li.latest")).toContainText(CODE.text);
+    await expect(list.locator("li.latest")).toContainText("APX 900");
+    await expect(list.getByRole("img", { name: `Photo of ${CODE.text}` })).toBeVisible();
 
     // The same Serial again: the computer's refusal shows on the phone, with what was typed kept.
+    await phoneForm.getByRole("button", { name: "Skip Model" }).click();
     await phone.getByLabel("Take a photo").setInputFiles(codePicture(CODE.file));
     await expect(phoneForm.getByRole("textbox", { name: "Serial" })).toHaveValue(CODE.text);
     await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
@@ -88,7 +112,7 @@ test.describe("on a computer", () => {
     const phone = await computerAndPhone(page, context);
     await page.getByRole("link", { name: "All Kits" }).click();
     await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
-    await page.getByRole("button", { name: "Scan" }).click();
+    await page.getByRole("button", { name: "Scan", exact: true }).click();
     await page.getByRole("button", { name: "Use this computer's camera instead" }).click();
     await expect(page.getByRole("status")).toContainText("using this computer's camera");
     await expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
@@ -111,7 +135,7 @@ test.describe("on a phone", () => {
     await page.goto("/");
     await expect(page.getByRole("link", { name: "Phone scanner" })).toHaveCount(0);
     await createKit(page, "Spares");
-    await page.getByRole("button", { name: "Scan" }).click();
+    await page.getByRole("button", { name: "Scan", exact: true }).click();
     await expect(page.getByRole("link", { name: "Use my phone" })).toHaveCount(0);
 
     // This phone (or tablet) shows a code; a second phone types it in.

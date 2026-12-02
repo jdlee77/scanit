@@ -160,6 +160,8 @@ button.danger { background: var(--error); color: var(--bg); }
 .model-code, .step-hint { margin: 0.25rem 0 0; color: var(--muted); }
 .step-buttons { flex-wrap: wrap; margin: 0.5rem 0; }
 .items .model { color: var(--muted); font-size: 0.95rem; overflow-wrap: anywhere; }
+.items .serial { flex: 1 1 auto; }
+.items li a:has(img.thumb) { align-items: center; }
 .scannable { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
 .scannable input { flex: none; width: 1.3rem; height: 1.3rem; }
 .scannable label { margin: 0; font-weight: 400; color: var(--muted); }

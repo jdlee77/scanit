@@ -16,7 +16,7 @@ import { el, plural, question } from "./dom.js";
 export function saveDatasetButton(ctx) {
   const button = el("button", { type: "button", class: "secondary" }, "Save dataset file");
   const slot = el("div", { class: "problem-slot" });
-  const include = includePhotosChoice(ctx.record().photoIds().length, `dataset-photos-${Math.random().toString(36).slice(2, 7)}`);
+  const include = includePhotosChoice(ctx.record().photoIds().length, `dataset-photos-${Math.random().toString(36).slice(2, 7)}`, "dataset file");
   let sharing = false; // while the Share menu is open, another tap would make a second file
   button.addEventListener("click", async () => {
     if (sharing) return;

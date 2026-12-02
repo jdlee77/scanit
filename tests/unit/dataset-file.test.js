@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KitRecord, REFUSED, DONE } from "../../src/kit-record.js";
-import { datasetFileText, readDatasetFile, datasetFileName } from "../../src/dataset-file.js";
+import { datasetFileText, readDatasetFile, datasetFileName, photoCount } from "../../src/dataset-file.js";
 
 const NOW = "2026-11-30T17:00:00.000Z";
 
@@ -88,4 +88,25 @@ test("a missing Field is added, and a file that isn't a scanit dataset is turned
     assert.equal(mine.addDataset(broken).outcome, REFUSED);
     assert.deepEqual(mine.toJSON(), before, "nothing changed");
   }
+});
+
+test("a dataset file holds the Photos' pictures only when asked, and a Photo without its picture doesn't come in", () => {
+  const record = new KitRecord();
+  const { kit } = record.createKit("Kit A", "2026-12-01T17:00:00.000Z");
+  record.addItem(kit.id, "S1", "2026-12-01T17:00:00.000Z", { photos: [{ id: "p1", width: 4, height: 3 }, { id: "p2", width: 4, height: 3 }] });
+  record.setKitPhotos(kit.id, [{ id: "p3", width: 4, height: 3 }]);
+  const now = new Date("2026-12-01T17:00:00.000Z");
+
+  const without = JSON.parse(datasetFileText(record, now));
+  assert.equal(without.pictures, undefined);
+  assert.equal(without.kits[0].photos, undefined);
+  assert.equal(without.kits[0].items[0].photos, undefined);
+
+  const picture = "data:image/jpeg;base64,/9j/AAAA";
+  const text = datasetFileText(record, now, { p1: picture, p3: picture, p2: "not a picture" });
+  const { data, pictures } = readDatasetFile(text);
+  assert.deepEqual(Object.keys(pictures).sort(), ["p1", "p3"]);
+  assert.deepEqual(data.kits[0].items[0].photos.map(p => p.id), ["p1"]);
+  assert.deepEqual(data.kits[0].photos.map(p => p.id), ["p3"]);
+  assert.equal(photoCount(data), 2);
 });

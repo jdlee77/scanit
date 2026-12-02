@@ -2,7 +2,9 @@
 
 By [Jon Lee](https://jdlee77.github.io/).
 
-A phone web app for recording the equipment in a Kit: scan (or type in) each Item's Serial, then Export everything as one Excel workbook. Everything stays on the phone (see `docs/adr/0001-no-server-data-stays-on-the-phone.md`); the Export, and a Dataset file if you save one, are the only copies that leave it. Terms such as Kit, Item and Serial are defined in `CONTEXT.md`.
+A phone web app for recording the equipment in a Kit: scan (or type in) each Item's Model, then its Serial, add Photos if you like, then Export everything as one Excel workbook. Everything stays on the phone (see `docs/adr/0001-no-server-data-stays-on-the-phone.md`); the Export, and a Dataset file if you save one, are the only copies that leave it. Terms such as Kit, Item, Model, Serial and Photo are defined in `CONTEXT.md`.
+
+Scanning an Item starts with its Model's code (or **Skip Model**), then its Serial. The first time a Kit sees a Model code it asks what to call it (or keep the code), and remembers; a Model recorded before fills in the Item's Fields from its last Item. A Field marked **Scannable** in Settings gets a Scan button on the Item form. Each Item, and each Kit, can have up to five Photos, kept shrunk on the device; the Export and the Dataset file ask whether to include them.
 
 ## Trying it on your computer
 
@@ -45,13 +47,14 @@ To have each scan typed straight into Excel, or wherever a Windows PC's cursor i
 ## How it's put together
 
 - `index.html`: the page.
-- `src/kit-record.js`: every rule about Kits, Items, Fields and Pick lists. It never touches the screen or storage, so it's easy to test.
+- `src/kit-record.js`: every rule about Kits, Items, Models, Photos, Fields and Pick lists. It never touches the screen or storage, so it's easy to test.
 - `src/store.js`: keeps the Kit record in the browser's own storage (IndexedDB).
 - `src/export-builder.js`: turns Kits into the `.xlsx` workbook.
 - `src/scanner.js`: the camera, the code reader and the scanning controls, lifted from the scan prototype (the `prototype/scan-test` branch).
 - `src/scan-reading.js`: the scanner's rules that don't need a camera (code types, the aiming box, not reporting the same code twice), so they're easy to test.
 - `src/settings-file.js`: saves your Fields and Pick lists to a Settings file and reads one back.
-- `src/dataset-file.js`, `src/dataset-screen.js`: the Dataset file, every Kit, Item, Field and Pick list in one compact .json file, saved from Settings or the Export screen and loaded (added or replacing) in Settings.
+- `src/photos.js`: shrinking, showing and adding Photos (the pictures are kept by `src/store.js`, apart from the record).
+- `src/dataset-file.js`, `src/dataset-screen.js`: the Dataset file, every Kit, Item, Field and Pick list (and, if ticked, Photo) in one compact .json file, saved from Settings or the Export screen and loaded (added or replacing) in Settings.
 - `src/app.js`, `src/settings-screen.js`, `src/app.css`, `src/dom.js`, `src/files.js`: the screens, and handing files to you.
 - `src/offline.js`, `src/install-prompt.js`, `sw.js`, `app-files.js`: working offline, keeping stored data, and the home-screen prompt.
 - `vendor/`: outside code copied into the repo so the app never needs the internet: fflate, which zips the workbook, and zxing-wasm 3.1.6, which reads barcodes and QR codes.

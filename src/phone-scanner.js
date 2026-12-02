@@ -278,8 +278,10 @@ export function phoneScanner(ctx) {
         if (phone !== mine) return;
         const before = phone.form;
         if (form?.id !== before?.id) phone.edits = {};
-        // A button pressed here closed the form: it was taken (a refusal or question would keep it open).
-        if (!form && before && phone.pressed) phone.lastAnswer = { ok: true, text: /^save/i.test(phone.pressed) ? "Saved" : "Done" };
+        // A button pressed here closed the form (back to the camera): it was taken (a refusal or
+        // question would keep it open).
+        const closed = before && !before.camera && (!form || form.camera);
+        if (closed && phone.pressed) phone.lastAnswer = { ok: true, text: /^save/i.test(phone.pressed) ? "Saved" : "Done" };
         else if (form && form.id !== before?.id && phone.pressed) phone.lastAnswer = null;
         phone.pressed = null;
         phone.form = form;
@@ -400,7 +402,7 @@ export function phoneScanner(ctx) {
     stop.addEventListener("click", () => { phone.link.stop(); phone = null; ctx.scanner.stop(); location.hash = "#"; });
     const bar = {
       [CONNECTING]: "Linking to the computer…",
-      [LINKED]: phone.form ? "Linked to computer" : `Linked to computer · ${phone.target ?? ctx.notReady()}`,
+      [LINKED]: phone.form && !phone.form.camera ? "Linked to computer" : `Linked to computer · ${phone.target ?? ctx.notReady()}`,
       [RECONNECTING]: "Reconnecting to the computer… Scans aren't sent until it's back.",
     }[phone.status];
     const ended = [FAILED, DISCONNECTED].includes(phone.status);

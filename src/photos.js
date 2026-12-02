@@ -88,7 +88,7 @@ export function photoStrip({ photos: start = [], max, label, viewer, keep, onCha
   let busy = false;
   const id = `add-photo-${Math.random().toString(36).slice(2, 8)}`;
   const input = el("input", { type: "file", id, accept: "image/*", class: "visually-hidden", "data-phone-photo": "" });
-  const addLabel = el("label", { for: id, class: "button secondary add-photo" }, "Add photo");
+  const addLabel = el("label", { for: id, class: "file-button add-photo" }, "Add photo");
   const list = el("ul", { class: "photos" });
   const count = el("p", { class: "small photo-count" });
   const element = el("div", { class: "photo-strip", role: "group", "aria-label": `Photos of ${label}` }, count, list, addLabel, input);
@@ -134,14 +134,14 @@ export function photoStrip({ photos: start = [], max, label, viewer, keep, onCha
  * "Include photos" for a file about to be saved, ticked to start with, saying roughly how much
  * bigger the file gets; nothing when there are no Photos. Returns { element, chosen() }.
  */
-export function includePhotosChoice(count, id) {
+export function includePhotosChoice(count, id, where) {
   if (!count) return { element: "", chosen: () => false };
   const box = el("input", { type: "checkbox", id });
   box.checked = true;
   const megabytes = Math.max(1, Math.round(count * 0.25));
   return {
     element: el("div", { class: "scannable include-photos" }, box,
-      el("label", { for: id }, `Include photos (${plural(count, "Photo")}, about ${megabytes} MB more)`)),
+      el("label", { for: id }, `Include photos in the ${where} (${plural(count, "Photo")}, about ${megabytes} MB more)`)),
     chosen: () => box.checked,
   };
 }
