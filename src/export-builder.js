@@ -3,6 +3,7 @@
 // The only library is fflate (vendored), which zips the parts; the workbook XML is written here.
 import { zipSync, strToU8 } from "../vendor/fflate-0.8.3.js";
 import { dateStamp } from "./files.js";
+import { shownValue } from "./kit-record.js";
 
 export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const SUMMARY = "Summary";
@@ -39,6 +40,8 @@ export function buildExport(record, kitIds, { photos } = {}) {
       ...kits.map(k => [k.name, new Date(k.createdAt), k.items.length, k.notes ?? ""])],
   };
   const fields = record.fields();
+  // A Field that names its codes has the code beside it, in "<Field> code".
+  const header = fields.flatMap(f => f.namesCodes ? [f.name, `${f.name} code`] : [f.name]);
   const withBytes = list => photos ? (list ?? []).filter(p => photos.has(p.id)) : [];
   const kitSheets = kits.map((kit, i) => {
     // Blank lines inside the Notes are left out, so the only blank row is the one before the table.
@@ -57,7 +60,7 @@ export function buildExport(record, kitIds, { photos } = {}) {
     }
     const photoColumns = Math.max(0, ...kit.items.map(item => withBytes(item.photos).length));
     const headerRow = top.length;
-    const fixed = 4 + fields.length; // Model, Model code, Serial, the Fields, Scanned at
+    const fixed = header.length + 1; // the Fields' columns, then Scanned at
     kit.items.forEach((item, n) => withBytes(item.photos).forEach((photo, p) =>
       pictures.push({ row: headerRow + 1 + n, col: fixed + p, photo, bytes: photos.get(photo.id) })));
     return {
@@ -67,14 +70,32 @@ export function buildExport(record, kitIds, { photos } = {}) {
       photoColumns: Array.from({ length: photoColumns }, (_, p) => fixed + p),
       rows: [
         ...top,
-        ["Model", "Model code", "Serial", ...fields.map(f => f.name), "Scanned at",
-          ...Array.from({ length: photoColumns }, (_, p) => `Photo ${p + 1}`)],
-        ...kit.items.map(item => [item.model ?? "", item.modelCode && item.modelCode !== item.model ? item.modelCode : "",
-          item.serial, ...fields.map(f => item.values?.[f.id] ?? ""), new Date(item.scannedAt)]),
+        [...header, "Scanned at", ...Array.from({ length: photoColumns }, (_, p) => `Photo ${p + 1}`)],
+        ...kit.items.map(item => [...fields.flatMap(f => cellsFor(f, item)), new Date(item.scannedAt)]),
       ],
     };
   });
   return { sheets: [summary, ...kitSheets] };
+}
+
+/**
+ * A Field's cells on an Item's row: Numbers as numbers, Dates as dates (Excel shows them without a
+ * time), Yes/No as Yes or No; for a Field naming its codes, also the code (when it isn't the name).
+ */
+function cellsFor(field, item) {
+  const value = item.values?.[field.id];
+  let cell = value ?? "";
+  if (field.type === "yesno") cell = shownValue(field, value);
+  else if (value !== undefined && field.type === "number" && Number.isFinite(Number(value))) cell = Number(value);
+  else if (value !== undefined && field.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) cell = new DateOnly(value);
+  if (!field.namesCodes) return [cell];
+  const code = item.codes?.[field.id];
+  return [cell, code && code !== value ? code : ""];
+}
+
+/** A date with no time of day (a Date Field's value), for its own cell style. */
+export class DateOnly {
+  constructor(iso) { this.iso = iso; }
 }
 
 // "Summary" followed by a sheet name for each Kit name, cleaned to fit Excel's rules and made unique.
@@ -109,7 +130,7 @@ const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const NS_PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
-const STYLE = { header: 1, dateTime: 2, wrap: 3 }; // indexes into cellXfs in styles(); 0 is plain
+const STYLE = { header: 1, dateTime: 2, wrap: 3, date: 4 }; // indexes into cellXfs in styles(); 0 is plain
 
 /** Encode workbook content as the bytes of an .xlsx file. */
 export function encodeXlsx({ sheets }) {
@@ -195,6 +216,10 @@ function worksheet({ rows, headerRow = 0, pictures = [], photoColumns = [] }, st
 }
 
 function cell(ref, value, isHeader, strings) {
+  if (value instanceof DateOnly) {
+    const [y, m, d] = value.iso.split("-").map(Number);
+    return `<c r="${ref}" s="${STYLE.date}"><v>${Date.UTC(y, m - 1, d) / 86400000 + 25569}</v></c>`;
+  }
   if (value instanceof Date) return `<c r="${ref}" s="${STYLE.dateTime}"><v>${excelSerial(value)}</v></c>`;
   if (typeof value === "number") return `<c r="${ref}"${isHeader ? ` s="${STYLE.header}"` : ""}><v>${value}</v></c>`;
   const text = String(value ?? "");
@@ -204,6 +229,7 @@ function cell(ref, value, isHeader, strings) {
 
 function displayLength(value) {
   if (value instanceof Date) return 16;
+  if (value instanceof DateOnly) return 10;
   return Math.max(...String(value ?? "").split("\n").map(line => line.length));
 }
 
@@ -296,19 +322,20 @@ function contentTypes(sheetCount, drawings = []) {
     + "</Types>";
 }
 
-// Cell styles, in STYLE order: normal, bold header, date and time, wrapped text.
+// Cell styles, in STYLE order: normal, bold header, date and time, wrapped text, date.
 function styles() {
   return `<styleSheet xmlns="${NS_MAIN}">`
-    + '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm"/></numFmts>'
+    + '<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts>'
     + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
     + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
     + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="4">'
+    + '<cellXfs count="5">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'
+    + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
     + "</cellXfs>"
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     + "</styleSheet>";

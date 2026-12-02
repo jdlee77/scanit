@@ -1,7 +1,7 @@
 // The Phone scanner: a phone linked to a computer by its QR code, scanning for it. Both run here as
 // two windows of one browser, linked through the stand-in transport instead of PeerJS's server.
 import { test, expect, devices } from "@playwright/test";
-import { FAKE_CAMERA_ARGS, codePicture, createKit, serialBox } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, codePicture, createKit, serialBox, start, RADIO_FIELDS, SERIAL, field } from "./helpers.js";
 
 test.use({ launchOptions: { args: FAKE_CAMERA_ARGS } });
 const { viewport, userAgent } = devices["Desktop Chrome"];
@@ -12,9 +12,9 @@ test.describe("on a computer", () => {
   test.use({ viewport, userAgent, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
   /** The computer with a Kit, and a phone linked to it from the computer's QR code. */
-  async function computerAndPhone(page, context) {
+  async function computerAndPhone(page, context, fields = RADIO_FIELDS) {
     await context.addInitScript(() => { window.__phoneLinkTestTransport = true; });
-    await page.goto("/");
+    await start(page, fields);
     await createKit(page, "Radio Cache 3");
     await page.getByRole("link", { name: "All Kits" }).click();
     await page.getByRole("link", { name: "Phone scanner" }).click();
@@ -93,7 +93,7 @@ test.describe("on a computer", () => {
     await expect(list.getByRole("heading")).toHaveText("Radio Cache 3 · 1 Item");
     await expect(list.locator("li.latest")).toContainText(CODE.text);
     await expect(list.locator("li.latest")).toContainText("APX 900");
-    await expect(list.getByRole("img", { name: `Photo of ${CODE.text}` })).toBeVisible();
+    await expect(list.getByRole("img", { name: "Photo of APX 900" })).toBeVisible(); // named by its first value, the Model
 
     // The same Serial again: the computer's refusal shows on the phone, with what was typed kept.
     await phoneForm.getByRole("button", { name: "Skip Model" }).click();
@@ -104,11 +104,31 @@ test.describe("on a computer", () => {
     await phoneForm.getByRole("textbox", { name: "Serial" }).fill("K9P2207732");
     await phoneForm.getByRole("button", { name: "Save & scan next" }).click();
     await expect(phone.locator(".sent")).toHaveText("Saved ✓");
-    await expect(list.locator(".serial")).toHaveText(["K9P2207732", CODE.text]);
+    await expect(list.locator(".item-title")).toHaveText(["K9P2207732", "APX 900"]);
     await expect(list.locator("li.latest")).toContainText("K9P2207732");
 
     await page.getByRole("button", { name: "Back to Kit" }).click();
-    await expect(page.locator(".items .serial")).toHaveText([CODE.text, "K9P2207732"]);
+    await expect(page.locator(".items .item-title")).toHaveText(["APX 900", "K9P2207732"]);
+  });
+
+  test("the phone shows each kind of Field: a date with its own Today button, a tick box and a Choice list", async ({ page, context }) => {
+    const phone = await computerAndPhone(page, context, [SERIAL, field("Bought", { type: "date" }), field("Charged", { type: "yesno" }),
+      field("Condition", { type: "choice", choices: ["Good", "Broken"] })]);
+    await page.getByRole("link", { name: "All Kits" }).click();
+    await page.locator(".kits a").filter({ hasText: "Radio Cache 3" }).click();
+    const phoneForm = phone.getByRole("form", { name: "The computer's form" });
+    await phoneForm.getByRole("button", { name: "Type an Item" }).click();
+    await phoneForm.getByRole("textbox", { name: "Serial" }).fill("SN-1");
+    await phoneForm.getByRole("button", { name: "Today" }).click();
+    await expect(phoneForm.getByLabel("Bought")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await phoneForm.getByLabel("Charged").check();
+    await phoneForm.getByLabel("Condition").selectOption("Broken");
+    await phoneForm.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".items .item-title")).toHaveText(["SN-1"]);
+    await page.getByRole("link", { name: "Edit SN-1" }).click();
+    await expect(page.getByLabel("Bought")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.getByLabel("Charged")).toBeChecked();
+    await expect(page.getByLabel("Condition")).toHaveValue("Broken");
   });
 
   test("unlinking from the computer tells the phone, and the computer goes back to its own camera", async ({ page, context }) => {
@@ -135,7 +155,7 @@ test.describe("on a computer", () => {
 test.describe("on a phone", () => {
   test("the Phone scanner is only in Settings; a phone can link by typing the code", async ({ page, context }) => {
     await context.addInitScript(() => { window.__phoneLinkTestTransport = true; });
-    await page.goto("/");
+    await start(page);
     await expect(page.getByRole("link", { name: "Phone scanner" })).toHaveCount(0);
     await createKit(page, "Spares");
     await page.getByRole("button", { name: "Scan", exact: true }).click();

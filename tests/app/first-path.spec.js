@@ -2,6 +2,7 @@
 // create a Kit, type Serials in, reload, then Export and open the workbook.
 import { test, expect } from "@playwright/test";
 import ExcelJS from "exceljs";
+import { start } from "./helpers.js";
 
 // Times are Pacific (the browser's time zone in playwright.config.js).
 const at = (h, m) => new Date(`2026-11-26T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00-08:00`);
@@ -15,7 +16,7 @@ async function createKit(page, name) {
 }
 
 async function addSerial(page, serial) {
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await page.getByLabel("Serial").fill(serial);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("listitem").filter({ hasText: serial.trim() })).toBeVisible();
@@ -26,7 +27,7 @@ const kitRow = (page, name) => page.getByRole("link", { name: new RegExp(`^${nam
 
 test("create a Kit, type Serials in, reload, and Export a workbook", async ({ page }) => {
   await page.clock.setFixedTime(at(8, 30));
-  await page.goto("/");
+  await start(page);
   await expect(page.getByText("No Kits yet")).toBeVisible();
 
   await createKit(page, "Radio Cache 3");
@@ -78,21 +79,21 @@ test("create a Kit, type Serials in, reload, and Export a workbook", async ({ pa
     ["EOC Laptops", cellTime(9, 20), 0],
   ]);
   expect(rows(book.getWorksheet("Radio Cache 3"))).toEqual([
-    ["Model", "Model code", "Serial", "Scanned at"],
-    [undefined, undefined, "SN-001", cellTime(9, 5)],
-    [undefined, undefined, "SN-002", cellTime(9, 9)],
+    ["Serial", "Scanned at"],
+    ["SN-001", cellTime(9, 5)],
+    ["SN-002", cellTime(9, 9)],
   ]);
-  expect(rows(book.getWorksheet("EOC Laptops"))).toEqual([["Model", "Model code", "Serial", "Scanned at"]]);
+  expect(rows(book.getWorksheet("EOC Laptops"))).toEqual([["Serial", "Scanned at"]]);
 });
 
 test("a blank Serial or Kit name is not saved", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await page.getByRole("button", { name: "Create Kit" }).click();
   await expect(page.getByRole("alert")).toContainText("name");
   await expect(page.getByText("No Kits yet")).toBeVisible();
 
   await createKit(page, "Spare Batteries");
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await page.getByLabel("Serial").fill("   ");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Serial");
@@ -100,12 +101,12 @@ test("a blank Serial or Kit name is not saved", async ({ page }) => {
 });
 
 test("Export is turned off until there is a Kit to export", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await expect(page.getByRole("button", { name: "Export" })).toBeDisabled();
 });
 
 test("fits a phone screen with no sideways scrolling", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "A Kit With A Rather Long Name For A Small Phone Screen");
   await addSerial(page, "SERIAL-THAT-IS-QUITE-LONG-0123456789ABCDEFGHIJKLMNOP");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

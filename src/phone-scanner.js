@@ -175,12 +175,14 @@ export function phoneScanner(ctx) {
 
   function collect(node, items, controls) {
     for (const child of node.children) {
-      if (child.hidden) continue;
+      if (child.hidden || child.dataset.phoneSkip !== undefined) continue; // data-phone-skip: the phone has its own
       const tag = child.tagName;
       const add = item => items.push({ ...item, key: controls.push(child) - 1 });
       if (child.matches(".choices")) {
         const box = items.findLast(i => i.kind === "input");
         if (box) box.picks = child.dataset.picks ? JSON.parse(child.dataset.picks) : [];
+      } else if (child.matches("input[type=checkbox]")) {
+        add({ kind: "check", label: labelOf(child), value: child.checked ? "true" : "false" });
       } else if (child.matches("input[type=file][data-phone-photo]")) {
         if (!child.disabled) add({ kind: "photo", label: labelOf(child) || "Add photo" });
       } else if (child.matches("label, nav, a.back")) {
@@ -191,7 +193,8 @@ export function phoneScanner(ctx) {
         const text = child.textContent.trim();
         if (text) items.push({ kind: "text", text, tone: ["error", "notice", "note", "meta", "small"].find(t => child.classList.contains(t)) ?? "" });
       } else if (tag === "TEXTAREA" || tag === "INPUT" && !["checkbox", "radio", "hidden", "file", "submit", "button"].includes(child.type)) {
-        add({ kind: "input", label: labelOf(child), value: child.value, multiline: tag === "TEXTAREA", inputmode: child.getAttribute("inputmode") ?? "" });
+        add({ kind: "input", label: labelOf(child), value: child.value, multiline: tag === "TEXTAREA", inputmode: child.getAttribute("inputmode") ?? "",
+          ...(child.type === "date" && { date: true }) });
       } else if (tag === "SELECT") {
         add({ kind: "select", label: labelOf(child), value: child.value, options: [...child.options].map(o => ({ value: o.value, text: o.textContent })) });
       } else if (tag === "BUTTON" || child.matches("a.button")) {
@@ -219,6 +222,10 @@ export function phoneScanner(ctx) {
       const control = form.controls[k];
       if (control?.type === "file") {
         if (Number(k) === key) control.dispatchEvent(new CustomEvent("phone-photo", { detail: value }));
+        continue;
+      }
+      if (control?.type === "checkbox") {
+        if (control.checked !== (value === "true")) { control.checked = value === "true"; control.dispatchEvent(new Event("change", { bubbles: true })); }
         continue;
       }
       if (!control || !/^(INPUT|TEXTAREA|SELECT)$/.test(control.tagName) || control.value === value) continue;
@@ -314,7 +321,7 @@ export function phoneScanner(ctx) {
   function phoneFormElement() {
     const form = phone.form;
     const valueOf = item => phone.edits[item.key] ?? item.value;
-    const values = () => Object.fromEntries(form.items.filter(i => i.kind === "input" || i.kind === "select").map(i => [i.key, valueOf(i)]));
+    const values = () => Object.fromEntries(form.items.filter(i => ["input", "select", "check"].includes(i.kind)).map(i => [i.key, valueOf(i)]));
     const press = (item, extra = {}) => {
       if (phone.pressed) return;
       if (!phone.link.press(form.id, item.key, { ...values(), ...extra })) {
@@ -335,7 +342,7 @@ export function phoneScanner(ctx) {
       else if (item.kind === "input") {
         const box = el(item.multiline ? "textarea" : "input", {
           id, "data-key": String(item.key), autocomplete: "off", ...(item.inputmode && { inputmode: item.inputmode }),
-          ...(item.multiline && { rows: "2" }), ...(!item.multiline && { enterkeyhint: "next" }),
+          ...(item.multiline && { rows: "2" }), ...(!item.multiline && { enterkeyhint: "next" }), ...(item.date && { type: "date" }),
         });
         box.value = valueOf(item);
         const choices = el("div", { class: "choices", role: "group", "aria-label": `${item.label} choices` });
@@ -351,7 +358,22 @@ export function phoneScanner(ctx) {
         };
         box.addEventListener("input", () => { phone.edits[item.key] = box.value; showChoices(); });
         showChoices();
-        nodes.push(el("div", { class: "field-input" }, el("label", { for: id }, item.label), box, item.picks ? choices : ""));
+        let today = "";
+        if (item.date) {
+          today = el("button", { type: "button", class: "secondary scan-field" }, "Today");
+          today.addEventListener("click", () => {
+            const d = new Date(), pad = n => String(n).padStart(2, "0");
+            box.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            phone.edits[item.key] = box.value;
+          });
+        }
+        nodes.push(el("div", { class: "field-input" }, el("label", { for: id }, item.label),
+          today ? el("div", { class: "row" }, box, today) : box, item.picks ? choices : ""));
+      } else if (item.kind === "check") {
+        const box = el("input", { type: "checkbox", id, "data-key": String(item.key) });
+        box.checked = valueOf(item) === "true";
+        box.addEventListener("change", () => { phone.edits[item.key] = box.checked ? "true" : "false"; });
+        nodes.push(el("div", { class: "field-input scannable" }, box, el("label", { for: id }, item.label)));
       } else if (item.kind === "select") {
         const select = el("select", { id, "data-key": String(item.key) },
           ...item.options.map(o => el("option", { value: o.value }, o.text)));

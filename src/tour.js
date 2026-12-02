@@ -17,7 +17,7 @@ export const TOUR_STEPS = [
       + "by scanning each Item's barcode or QR code. When you're done, Export sends it all as one Excel workbook.",
     points: [
       "A Kit is a named group of equipment you record together.",
-      "An Item is one piece of equipment: its Model, its Serial, and any Photos.",
+      "An Item is one piece of equipment, described by the Fields you set up (such as Model and Serial) and any Photos.",
       "Use it on a phone on its own, or on a computer with your phone as the scanner.",
       "Everything stays on this device until you Export it.",
     ],
@@ -33,13 +33,24 @@ export const TOUR_STEPS = [
   },
   {
     title: "Set up your Fields",
-    intro: "Fields are the details you record for every Item besides its Model and Serial, such as Make, Asset Tag or Condition. "
-      + "Set them up once in Settings and every Kit uses them.",
+    intro: "Fields are the details you record for every Item, such as Model, Serial, Asset Tag or Condition. "
+      + "scanit starts with none: set them up once in Settings and every Kit uses them.",
     points: [
-      "Open Settings, type a name under New Field, then tap Add Field.",
-      "Tick Scannable for a Field with its own barcode or QR code, such as an Asset Tag: the Item form gets a Scan button for it.",
-      "Use ↑ and ↓ to set the order. The Item form and the Export show Fields in this order.",
-      "Rename or remove a Field any time. Removing one also removes its values from saved Items.",
+      "Open Settings, type a name under New Field, choose its type, then tap Add Field.",
+      "Types: Text, Number, Date (with a Today button), Yes/No (a tick box), Choice (a list you set up) and Long text.",
+      "Use ↑ and ↓ to set the order. The Item form and the Export follow it, and lists show the first two Fields.",
+      "Tap a Field to rename it, change its type, set how it works, or remove it.",
+    ],
+    action: { label: "Open Settings", href: "#settings" },
+  },
+  {
+    title: "How each Field works",
+    intro: "On a Field's page, choose how it's filled in and what it checks.",
+    points: [
+      "Scanning: typed only, a Scan button on the Item form, or in the scan sequence (read in turn when you tap Scan).",
+      "Required: every Item must have one. Unique: never the same twice in a Kit, and you're asked before saving one already in another Kit.",
+      "Name its codes: the first time a Kit scans a code, it asks what to call it (XTS 5000 instead of H18UCF9PW6AN).",
+      "Fills in the others: a value recorded before fills in the rest of the Item from its last Item.",
     ],
     action: { label: "Open Settings", href: "#settings" },
   },
@@ -48,9 +59,9 @@ export const TOUR_STEPS = [
     intro: "Each Field remembers the values you enter as its Pick list. Next time, tap a value instead of typing it.",
     points: [
       "Pick lists grow by themselves as you record Items.",
-      "Fix a typo in Settings: open the Field's Pick list and tap Rename.",
-      "Save Settings file to share your Fields and Pick lists with a teammate, who taps Load Settings file "
-        + "on their device. Kits are never part of it.",
+      "Fix a typo in Settings: open the Field and tap Rename beside the value in its Pick list.",
+      "Save Settings file to share your Fields (types, options, Pick lists and Choices) with a teammate, who taps "
+        + "Load Settings file on their device. Kits are never part of it.",
     ],
     action: { label: "Open Settings", href: "#settings" },
   },
@@ -66,35 +77,37 @@ export const TOUR_STEPS = [
   },
   {
     title: "Scan Items",
-    intro: "Open a Kit and tap Scan. Scan the Model's code first, then the Serial: point the camera so each code sits inside the white box.",
+    intro: "Open a Kit and tap Scan. The camera reads each Field in the scan sequence in turn, such as the Model, then the Serial: "
+      + "point it so each code sits inside the white box.",
     points: [
-      "Each read beeps, flashes and buzzes. After the Model, it asks for the Serial, then shows the Item form.",
-      "No Model code? Tap Skip Model, and type the Model on the form if you know it.",
+      "Each read beeps, flashes and buzzes, then asks for the next Field, then shows the Item form.",
+      "No code for one? Tap Skip, and type it on the form if you know it.",
       "Check the Item form, fill in the Fields, then tap Save & scan next to keep going.",
       "The camera starts on the phone's main back lens at 1.0×. Use the Zoom slider for small labels, "
         + "or choose another lens from the Camera list.",
       "Struggling to read one? Tap the picture for a still shot, turn on the flashlight, or use Take a photo. "
-        + "No code at all? Tap Type a Serial.",
+        + "No codes at all? Tap Type an Item.",
       "A UPC or EAN (the shop barcode) identifies the product, not this unit. Scan the serial number label instead if there is one.",
     ],
   },
   {
-    title: "Name each Model once",
-    intro: "The first time a Kit scans a Model code, scanit asks what to call it, such as XTS 5000 for H18UCF9PW6AN. "
+    title: "Name codes once",
+    intro: "For a Field that names its codes, such as Model, the first time a Kit scans a code scanit asks what to call it. "
       + "The Kit remembers, so the next radio is just Model, Serial, Save.",
     points: [
       "Type a name and tap Use this name, or tap Keep code to show the code itself.",
       "Another Kit asks again, offering the name you used last time.",
-      "Spotted a typo? Open Model names at the bottom of the Kit and tap Rename: every Item with that code follows.",
-      "The Export has the Model, and the code it was scanned from, beside the Serial.",
+      "Spotted a typo? Open Code names at the bottom of the Kit and tap Rename: every Item with that code follows.",
+      "The Export has the name, and the code it stands for beside it.",
     ],
   },
   {
     title: "Values carry over",
-    intro: "A Model you've recorded before fills in the Fields from its last Item. Otherwise a new Item starts with the previous Item's values.",
+    intro: "A new Item starts with the previous Item's values, except Unique Fields and those in the scan sequence. "
+      + "A Field that fills in the others fills them from the last Item with the same value.",
     points: [
       "Change only what's different, then save.",
-      "Only the Serial is required; leave the Model or any Field blank.",
+      "Only Required Fields must be filled in; leave the rest blank if you like.",
     ],
   },
   {
@@ -123,7 +136,7 @@ export const TOUR_STEPS = [
     intro: "Once linked, you can record a whole Kit from the phone without touching the computer.",
     points: [
       "Open a Kit on the computer. The phone shows its Scan button: tap it to start the camera.",
-      "The phone scans the Model, then the Serial, with Skip Model under its camera. A new Model is named on the computer.",
+      "The phone scans each Field in the scan sequence, with Skip under its camera. A new code is named on the computer.",
       "The Item form then opens on both screens. Fill it in on the phone, add Photos with its camera, and tap Save & scan next.",
       "The computer lists the Kit's Items as they arrive, newest first, with the latest marked.",
       "Anything the computer won't save, such as a Serial already in the Kit, shows on the phone too.",
@@ -134,10 +147,10 @@ export const TOUR_STEPS = [
     title: "Fix mistakes",
     intro: "Nothing is final: you can correct a Kit at any time.",
     points: [
-      "Tap any Item in a Kit to change its Model, Serial, Fields or Photos, or to delete it.",
+      "Tap any Item in a Kit to change its values or Photos, or to delete it.",
       "To move an Item to another Kit, delete it, then scan it into the other Kit.",
-      "scanit won't save the same Serial twice in one Kit. If it's already in another Kit, it tells you which, "
-        + "and you can tap Save anyway.",
+      "scanit won't save the same value twice in one Kit for a Unique Field, such as Serial. If it's already in another Kit, "
+        + "it tells you which, and you can tap Save anyway.",
       "Delete Kit is under Edit Kit. It asks first, and warns you if the Kit hasn't been exported.",
     ],
   },

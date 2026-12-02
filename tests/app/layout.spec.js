@@ -1,6 +1,6 @@
 // The frame around the screens: a band across the top on a phone, a sidebar on a computer.
 import { test, expect, devices } from "@playwright/test";
-import { createKit } from "./helpers.js";
+import { createKit, start, serialBox } from "./helpers.js";
 
 test("on a phone, a band shows the app's name, or the back link, and the screen's links", async ({ page }) => {
   await page.goto("/");
@@ -19,13 +19,13 @@ test.describe("on a computer", () => {
   test.use({ viewport, userAgent, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
   test("a sidebar lists every Kit with its count, marks the open one, and has the app's places", async ({ page }) => {
-    await page.goto("/");
+    await start(page);
     const side = page.getByRole("complementary", { name: "Places" });
     await expect(side.getByText("None yet")).toBeVisible();
     await expect(page.getByRole("banner")).toBeHidden();
     await createKit(page, "Radio Cache 3");
-    await page.getByRole("button", { name: "Type a Serial" }).click();
-    await page.locator("#item-serial").fill("K9P2207731");
+    await page.getByRole("button", { name: "Type an Item" }).click();
+    await serialBox(page).fill("K9P2207731");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const kit = side.getByRole("link", { name: "Radio Cache 3 1" });
     await expect(kit).toHaveAttribute("aria-current", "page");

@@ -5,7 +5,7 @@ import { mkdtempSync, cpSync, readFileSync, writeFileSync, mkdirSync, rmSync } f
 import { tmpdir } from "node:os";
 import { join, extname, dirname } from "node:path";
 import { SCAN_VIDEO } from "./fake-camera.js";
-import { FAKE_CAMERA_ARGS, createKit, serialBox, openWorkbook, sheetRows, skipModel } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, createKit, serialBox, openWorkbook, sheetRows, start } from "./helpers.js";
 import { ROOT, readAppFiles, appFilesText } from "../../tools/app-version.js";
 
 test.use({ launchOptions: { args: [...FAKE_CAMERA_ARGS, `--use-file-for-fake-video-capture=${SCAN_VIDEO}`] } });
@@ -15,9 +15,9 @@ const waitForOffline = page => page.waitForFunction(() => navigator.serviceWorke
 
 test("after a first visit, scanit opens, scans and exports with the network off", async ({ page, context }) => {
   // First visit, online: record a Kit with one typed-in Item.
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Basement Cage");
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill("TYPED-1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("link", { name: "All Kits" }).click();
@@ -28,17 +28,16 @@ test("after a first visit, scanit opens, scans and exports with the network off"
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Kits" })).toBeVisible();
   await page.locator(".kits a").filter({ hasText: "Basement Cage" }).click();
-  await expect(page.locator(".items .serial")).toHaveText(["TYPED-1"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["TYPED-1"]);
   await page.reload(); // a Kit's own address opens offline too
   await expect(page.getByRole("heading", { level: 1, name: "Basement Cage" })).toBeVisible();
 
   // Scanning needs the code reader and its .wasm file, both kept on the phone.
   await page.getByRole("button", { name: "Scan", exact: true }).click();
-  await skipModel(page);
   await expect(serialBox(page)).not.toHaveValue("", { timeout: 20000 });
   const serial = await serialBox(page).inputValue();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".items .serial")).toHaveText(["TYPED-1", serial]);
+  await expect(page.locator(".items .item-title")).toHaveText(["TYPED-1", serial]);
 
   await page.getByRole("link", { name: "All Kits" }).click();
   await page.getByRole("button", { name: "Export" }).click();
@@ -48,11 +47,11 @@ test("after a first visit, scanit opens, scans and exports with the network off"
   ]);
   const book = await openWorkbook(download);
   expect(book.worksheets.map(s => s.name)).toEqual(["Summary", "Basement Cage"]);
-  expect(sheetRows(book.getWorksheet("Basement Cage")).slice(1).map(r => r[2])).toEqual(["TYPED-1", serial]);
+  expect(sheetRows(book.getWorksheet("Basement Cage")).slice(1).map(r => r[0])).toEqual(["TYPED-1", serial]);
 });
 
 test("Chrome finds scanit installable: valid manifest, icons and offline support", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await waitForOffline(page);
   const cdp = await page.context().newCDPSession(page);
   const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
@@ -66,7 +65,7 @@ test.describe("on an iPhone", () => {
   test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1" });
 
   test("the home-screen prompt gives the Share steps and the seven-day reason; dismissed, it stays gone", async ({ page }) => {
-    await page.goto("/");
+    await start(page);
     const prompt = page.getByRole("complementary", { name: "Add scanit to your home screen" });
     await expect(prompt).toContainText("Tap Share");
     await expect(prompt).toContainText("Add to Home Screen");
@@ -80,7 +79,7 @@ test.describe("on an iPhone", () => {
   });
 
   test("with Kits already in the browser, the prompt says they won't move across, so Export first", async ({ page }) => {
-    await page.goto("/");
+    await start(page);
     await createKit(page, "Radios");
     await page.getByRole("link", { name: "All Kits" }).click();
     await expect(page.locator(".home-prompt")).toContainText("the Kit here won't move across, so Export first");
@@ -88,14 +87,14 @@ test.describe("on an iPhone", () => {
 
   test("opened from the home screen, there's no prompt", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
-    await page.goto("/");
+    await start(page);
     await expect(page.getByRole("heading", { level: 1, name: "Kits" })).toBeVisible();
     await expect(page.locator(".home-prompt")).toHaveCount(0);
   });
 });
 
 test("elsewhere, the prompt explains installing from the browser's menu", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   const prompt = page.getByRole("complementary", { name: "Add scanit to your home screen" });
   await expect(prompt).toContainText("Install scanit as an app");
   await expect(prompt).toContainText("Add to Home screen");
@@ -108,7 +107,7 @@ for (const [what, answer] of [["refuses", "return false"], ["can't be asked", "t
       navigator.storage.persisted = async () => false;
       navigator.storage.persist = new Function(`window.__persistAsked++; ${answer}`);
     }, answer);
-    await page.goto("/");
+    await start(page);
     await expect(page.getByRole("heading", { level: 1, name: "Kits" })).toBeVisible();
     expect(await page.evaluate(() => window.__persistAsked)).toBe(0); // not before there's anything to keep
     await createKit(page, "Radios");

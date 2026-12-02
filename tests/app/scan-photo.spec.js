@@ -1,17 +1,16 @@
 // Reading codes from photos, the camera controls, and what happens when the camera won't start.
 // The fake camera here is Chromium's default test pattern, which holds no code.
 import { test, expect } from "@playwright/test";
-import { FAKE_CAMERA_ARGS, TEST_CODES, codePicture, createKit, serialBox, skipModel } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, TEST_CODES, codePicture, createKit, serialBox, start } from "./helpers.js";
 
 test.use({ launchOptions: { args: FAKE_CAMERA_ARGS } });
 
 const FORMAT_SHOWN = { QRCode: "QR code", EAN13: "EAN-13", Code128: "Code 128", Code39: "Code 39", DataMatrix: "Data Matrix" };
 
 async function openScanner(page, kitName = "Photos") {
-  await page.goto("/");
+  await start(page);
   await createKit(page, kitName);
   await page.getByRole("button", { name: "Scan", exact: true }).click();
-  await skipModel(page);
 }
 
 const cameraIsOn = page => expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
@@ -28,7 +27,6 @@ test("every code on the test sheet reads from a photo", async ({ page }) => {
     await expect(page.getByText(/probably a product code/i), code.file).toHaveCount(code.format === "EAN13" ? 1 : 0);
     await page.getByRole("button", { name: "Save & scan next" }).click();
     await expect(page.getByRole("region", { name: "Camera" })).toBeVisible();
-    await skipModel(page);
   }
   await page.getByRole("button", { name: "Back to Kit" }).click();
   await expect(page.getByRole("listitem")).toHaveCount(TEST_CODES.length);
@@ -160,9 +158,9 @@ test("a camera that won't start says what to do", async ({ page }) => {
 });
 
 test("typing a Serial in still works from the Kit", async ({ page }) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Typed");
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill("HAND-TYPED-1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("listitem")).toHaveCount(1);
@@ -185,7 +183,6 @@ test("a Serial trimmed from the read keeps its code format; one replaced by hand
   await expect(serialBox(page)).toHaveValue("S/N 20B4471X");
   await serialBox(page).fill("20B4471X");
   await page.getByRole("button", { name: "Save & scan next" }).click();
-  await skipModel(page);
 
   await page.getByLabel("Take a photo").setInputFiles(codePicture("EAN13-0036000291452.png"));
   await expect(serialBox(page)).toHaveValue("0036000291452");
@@ -202,19 +199,19 @@ test("a Serial trimmed from the read keeps its code format; one replaced by hand
 test("two quick taps on the Item form's save buttons save both, without breaking", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Quick");
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill("QUICK-1");
   // Save, then (before the screen changes) a new Serial and Save & type next, as a fast double tap might.
   await page.evaluate(() => {
     const [next, save] = [...document.querySelectorAll(".stack-form .buttons button")];
     save.click();
-    document.querySelector("#item-serial").value = "QUICK-2";
+    document.querySelector("[id^=field-]").value = "QUICK-2"; // the Serial, the only Field
     next.click();
   });
   await page.goto("/#");
   await page.locator(".kits a").filter({ hasText: "Quick" }).click();
-  await expect(page.locator(".items .serial")).toHaveText(["QUICK-1", "QUICK-2"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["QUICK-1", "QUICK-2"]);
   expect(errors).toEqual([]);
 });

@@ -1,11 +1,11 @@
 // App shell: draws the screens and passes every tap to the Kit record,
 // then saves the record with the Store after every change.
-import { KitRecord, REFUSED, NEEDS_CONFIRMING, NOT_EXPORTED, EXPORTED, CHANGED_SINCE_EXPORT, MAX_PHOTOS } from "./kit-record.js";
+import { KitRecord, REFUSED, NEEDS_CONFIRMING, NOT_EXPORTED, EXPORTED, CHANGED_SINCE_EXPORT, MAX_PHOTOS, SCAN_OFF, shownValue } from "./kit-record.js";
 import { openStore } from "./store.js";
 import { buildExport, encodeXlsx, exportFileName, XLSX_TYPE } from "./export-builder.js";
 import { createScanner } from "./scanner.js";
 import { formatName, isProductCode } from "./scan-reading.js";
-import { settingsScreen } from "./settings-screen.js";
+import { settingsScreen, fieldScreen } from "./settings-screen.js";
 import { shareOrDownload, downloadFile, SHARED, CANCELLED, SHARE_FAILED } from "./files.js";
 import { el, messageLine, plural, question } from "./dom.js";
 import { startOffline, keepStoredData, UPDATING } from "./offline.js";
@@ -25,13 +25,13 @@ let phones; // the Phone scanner (see phone-scanner.js)
 let frame; // the band (phone) or sidebar (computer) around every screen (see layout.js)
 let photos; // shows kept pictures (see photos.js)
 // While adding Items to a Kit: { kitId, by: "scan" | "typing", step, draft, lastItemId }.
-// step: "model" or "serial" (the camera looking for that code), or "form" (the Item form).
+// step: the id of the Field in the scan sequence the camera is looking for, or "form" (the Item form).
 // draft: what the new Item holds so far (see newDraft). lastItemId: the Item saved last, marked in the scan list.
 let adding = null;
-// While the camera reads one value for a form (a Scannable Field, the Model or the Serial):
-// { kitId, label, take(read) }.
+// While the camera reads one value for the form (a Field with a Scan button): { kitId, label, take(read) }.
 let fieldScan = null;
-// While asking what to call a Model code this Kit hasn't seen: { kitId, code, suggestion, done(name) }.
+// While asking what to call a code this Kit hasn't seen, in a Field that names its codes:
+// { kitId, fieldId, code, suggestion, done(name) }.
 let naming = null;
 // The saved Item being edited: { itemId, draft }, so a scan or Photo doesn't lose what's typed.
 let editing = null;
@@ -40,9 +40,9 @@ let nextNotice = null;
 
 // How the Item form differs when scanning and when typing.
 const ADDING_BY = {
-  scan: { saveAndNext: "Save & scan next", leave: "Back to camera", focusModel: false,
+  scan: { saveAndNext: "Save & scan next", leave: "Back to camera", focusFirst: false,
     next: kitId => startScanning(kitId), onLeave: kitId => startScanning(kitId) },
-  typing: { saveAndNext: "Save & type next", leave: "Cancel", focusModel: true,
+  typing: { saveAndNext: "Save & type next", leave: "Cancel", focusFirst: true,
     next: kitId => startTyping(kitId), onLeave: () => { stopAdding(); render(); } },
 };
 
@@ -102,15 +102,17 @@ function render(message) {
   const item = kit && page === "item" && record.item(kit.id, decodeURIComponent(itemId ?? ""));
   const here = kitHere => kit && kitHere === kit.id;
   const tourStep = location.hash.match(/^#help(?:\/(\d+))?$/);
+  const field = record.field(decodeURIComponent(location.hash.match(/^#settings\/field\/(.+)$/)?.[1] ?? ""));
   const phoneScreen = phones.screenFor(location.hash, message);
   const screen = phoneScreen ? phoneScreen
     : tourStep ? tourScreen(Number(tourStep[1] ?? 1))
     : location.hash === "#settings" ? settingsScreen({ record, save, render, message, phoneSection: phones.settingsSection(),
       datasetSection: datasetSection({ record: () => record, save, render, replace: replaceRecord, pictures, keepPictures }) })
+    : field ? fieldScreen({ record, save, render, message, leave: notice => { nextNotice = notice; location.hash = "#settings"; } }, field)
     : location.hash === "#export" ? exportScreen(message)
     : !kit ? kitListScreen(message)
     : page === "details" ? kitDetailsScreen(kit, message)
-    : here(naming?.kitId) ? nameModelScreen(kit, message)
+    : here(naming?.kitId) ? nameCodeScreen(kit, message)
     : here(fieldScan?.kitId) ? fieldScanScreen(kit, message)
     : item ? itemEditScreen(kit, item, message)
     : adding?.kitId !== kit.id ? kitScreen(kit, message)
@@ -254,10 +256,17 @@ function exportScreen(message) {
 }
 
 function kitScreen(kit, message) {
+  const fields = record.fields();
+  const sequence = record.scanSequence();
   const scanButton = el("button", { type: "button", class: "scan" }, "Scan");
   scanButton.addEventListener("click", () => startScanning(kit.id));
-  const typeButton = el("button", { type: "button", class: "secondary wide" }, "Type a Serial");
+  const typeButton = el("button", { type: "button", class: "secondary wide" }, "Type an Item");
   typeButton.addEventListener("click", () => startTyping(kit.id));
+  // Nothing to record until there are Fields; nothing to scan in turn until one is in the scan sequence.
+  const start = !fields.length
+    ? [el("p", { class: "note set-up" }, "Set up your Fields first: the details to record for every Item, such as Model and Serial. ",
+      el("a", { href: "#settings" }, "Open Settings"))]
+    : [sequence.length ? scanButton : "", typeButton];
 
   // The Kit's own Photos, saved as soon as they're added or deleted.
   const kitPhotos = photoStrip({
@@ -268,7 +277,7 @@ function kitScreen(kit, message) {
 
   const items = kit.items.length
     ? el("ol", { class: "items" }, ...kit.items.map(item => itemRow(kit, item)))
-    : el("p", { class: "empty" }, "No Items yet. Scan one, or type a Serial in.");
+    : el("p", { class: "empty" }, fields.length ? "No Items yet. Scan one, or type one in." : "No Items yet.");
 
   return [
     el("nav", { class: "top split" },
@@ -279,72 +288,86 @@ function kitScreen(kit, message) {
       el("p", { class: "meta" }, `Created ${formatDate(kit.createdAt)} · ${plural(kit.items.length, "Item")}`),
       kit.notes ? el("p", { class: "kit-notes" }, kit.notes) : "",
       messageLine(message),
-      scanButton,
-      typeButton,
+      ...start,
       el("details", { class: "kit-photos", ...(kit.photos?.length && { open: "" }) },
         el("summary", {}, kit.photos?.length ? `Kit Photos (${kit.photos.length})` : "Kit Photos"), kitPhotos.element)),
     items,
-    modelNamesSection(kit),
+    codeNamesSection(kit),
   ];
 }
 
-/** The Model codes this Kit has named: rename one to change it on every Item with that code. */
-function modelNamesSection(kit) {
-  const names = record.modelNames(kit.id);
+/** The codes this Kit has named (for Fields that name their codes): rename one to change it on every Item with that code. */
+function codeNamesSection(kit) {
+  const names = record.codeNames(kit.id);
   if (!names.length) return "";
   return el("details", { class: "model-names" },
-    el("summary", {}, `Model names (${names.length})`),
-    el("p", { class: "small" }, "Each Model code scanned in this Kit, and the name it shows. Renaming changes every Item in this Kit with that code."),
-    el("ul", { class: "picks" }, ...names.map(({ code, name, items }) => {
-      const rename = el("button", { type: "button", class: "secondary small-button", "aria-label": `Rename the Model ${name}` }, "Rename");
+    el("summary", {}, `Code names (${names.length})`),
+    el("p", { class: "small" }, "Each code scanned in this Kit into a Field that names its codes, and the name it shows. "
+      + "Renaming changes every Item in this Kit with that code."),
+    el("ul", { class: "picks" }, ...names.map(({ fieldId, field, code, name, items }) => {
+      const rename = el("button", { type: "button", class: "secondary small-button", "aria-label": `Rename the ${field} ${name}` }, "Rename");
       rename.addEventListener("click", async () => {
-        const next = prompt(`Name for the Model code ${code} (leave blank to show the code):`, name === code ? "" : name);
+        const next = prompt(`Name for the ${field} code ${code} (leave blank to show the code):`, name === code ? "" : name);
         if (next === null) return;
-        record.nameModel(kit.id, code, next);
-        if (await save()) render({ notice: `Renamed: ${plural(items, "Item")} now show ${record.modelName(kit.id, code)}.` });
+        record.nameCode(kit.id, fieldId, code, next);
+        if (await save()) render({ notice: `Renamed: ${plural(items, "Item")} now show ${record.codeName(kit.id, fieldId, code)}.` });
       });
-      return el("li", {}, el("span", { class: "pick" }, name), name !== code ? el("span", { class: "small code" }, code) : "",
-        el("span", { class: "count" }, plural(items, "Item")), rename);
+      return el("li", {}, el("span", { class: "small" }, `${field}: `), el("span", { class: "pick" }, name),
+        name !== code ? el("span", { class: "small code" }, code) : "", el("span", { class: "count" }, plural(items, "Item")), rename);
     })));
 }
 
-/** One Item in a list: its Serial, how it was read and when; opens the Item to edit. latest: marked as the last saved. */
+/** An Item's values in Settings order, as shown: [{ field, text }] for the Fields it has a value in. */
+function shownValues(item) {
+  return record.fields().filter(f => item.values[f.id] !== undefined).map(f => ({ field: f, text: shownValue(f, item.values[f.id]) }));
+}
+
+/** What an Item is called on screen: its first value in Settings order. */
+const itemTitle = item => shownValues(item)[0]?.text ?? "Item";
+
+/**
+ * One Item in a list: its first value large and its second beside it (in Settings order), how it was
+ * read and when; opens the Item to edit. latest: marked as the last saved.
+ */
 function itemRow(kit, item, latest = false) {
   const [first] = item.photos ?? [];
+  const [title, detail] = shownValues(item);
+  const format = Object.values(item.formats ?? {})[0];
   return el("li", { class: latest ? "latest" : "" },
-    el("a", { href: itemLink(kit, item), "aria-label": `Edit ${item.serial}` },
-      first ? photos.thumb(first, `Photo of ${item.serial}`, { small: true }) : "",
-      el("span", { class: "serial" }, item.serial),
-      item.model ? el("span", { class: "model" }, item.model) : "",
+    el("a", { href: itemLink(kit, item), "aria-label": `Edit ${title?.text ?? "Item"}` },
+      first ? photos.thumb(first, `Photo of ${title?.text ?? "Item"}`, { small: true }) : "",
+      el("span", { class: "item-title" }, title?.text ?? ""),
+      detail ? el("span", { class: "item-detail" }, detail.text) : "",
       latest ? el("span", { class: "latest-tag" }, "Latest") : "",
-      el("span", { class: "when" }, item.format ? formatName(item.format) : "Typed in", " · ",
+      el("span", { class: "when" }, format ? formatName(format) : "Typed in", " · ",
         el("time", { datetime: item.scannedAt }, formatDateTime(item.scannedAt)))));
 }
 
-/** The camera looking for the new Item's Model (first), or its Serial. */
+/** The camera looking for the new Item's next Field in the scan sequence. */
 function scanScreen(kit, message) {
-  const onModel = adding.step === "model";
+  const field = record.field(adding.step);
   const back = el("button", { type: "button", class: "secondary" }, "Back to Kit");
   back.addEventListener("click", () => { stopAdding(); render(); });
-  const other = el("button", { type: "button", class: "secondary" }, onModel ? "Skip Model" : "Type the Serial");
-  other.addEventListener("click", () => onModel ? goToStep("serial") : goToStep("form"));
-  const model = adding.draft.model;
+  const skip = el("button", { type: "button", class: "secondary" }, `Skip ${field.name}`);
+  skip.addEventListener("click", () => goToStep(nextStep(field.id)));
+  // What's been read so far for this Item.
+  const sofar = record.scanSequence().filter(f => f.id !== field.id && adding.draft.values[f.id])
+    .map(f => el("p", { class: "small step-hint" }, `${f.name}: ${adding.draft.values[f.id]}`));
   return [
     phones.cameraArea(
       el("p", { class: "meta" }, `Kit: ${kit.name}`),
-      el("h1", {}, onModel ? "Scan the Model" : "Scan the Serial"),
-      el("p", { class: "small step-hint" }, onModel
-        ? "Point the camera at the Model's barcode or QR code. No code? Skip it, and type the Model on the next screen."
-        : model ? `Model: ${model}` : "No Model: you can type one on the next screen."),
+      el("h1", {}, `Scan the ${field.name}`),
+      ...sofar,
+      el("p", { class: "small step-hint" }, `Point the camera at the ${field.name}'s barcode or QR code. No code? Skip it, and type it on the form.`),
       messageLine(message),
-      el("div", { class: "row step-buttons" }, other, back)),
+      el("div", { class: "row step-buttons" }, skip, back)),
     scanner.element,
     phones.useMyPhoneButton(),
     phones.isLinked() ? scanList(kit) : "",
   ];
 }
 
-/** The camera reading one value for the form (the Model, the Serial or a Scannable Field). */
+/** The camera reading one value for the form (a Field with a Scan button). */
 function fieldScanScreen(kit, message) {
   const back = el("button", { type: "button", class: "secondary" }, "Back to the form");
   back.addEventListener("click", () => { fieldScan = null; scanner.stop(); render(); });
@@ -359,32 +382,33 @@ function fieldScanScreen(kit, message) {
   ];
 }
 
-/** A Model code this Kit hasn't seen: give it a name its Items show, or keep the code. */
-function nameModelScreen(kit, message) {
-  const { code, suggestion } = naming;
-  const nameBox = el("input", { id: "model-name", autocomplete: "off", enterkeyhint: "done", autofocus: "" });
+/** A code this Kit hasn't seen in a Field that names its codes: give it a name its Items show, or keep the code. */
+function nameCodeScreen(kit, message) {
+  const { code, suggestion, fieldId } = naming;
+  const field = record.field(fieldId);
+  const nameBox = el("input", { id: "code-name", autocomplete: "off", enterkeyhint: "done", autofocus: "" });
   nameBox.value = suggestion;
   const useName = el("button", { type: "submit" }, "Use this name");
   const keep = el("button", { type: "button", class: "secondary" }, "Keep code");
   const form = el("form", { class: "stack-form" },
-    el("label", { for: "model-name" }, "Name for this Model"), nameBox,
+    el("label", { for: "code-name" }, `Name for this ${field.name}`), nameBox,
     el("div", { class: "buttons" }, useName, keep));
   async function answer(name) {
     const { kitId, done } = naming;
-    record.nameModel(kitId, code, name);
+    record.nameCode(kitId, fieldId, code, name);
     if (!(await save())) return;
     naming = null;
-    done(record.modelName(kitId, code));
+    done(record.codeName(kitId, fieldId, code));
   }
   form.addEventListener("submit", event => { event.preventDefault(); answer(nameBox.value); });
   keep.addEventListener("click", () => answer(""));
   return [phones.formArea(
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
-    el("h1", {}, "New Model"),
-    el("p", {}, "Scanned: ", el("strong", { class: "serial" }, code)),
+    el("h1", {}, `New ${field.name}`),
+    el("p", {}, "Scanned: ", el("strong", { class: "code" }, code)),
     el("p", { class: "small" }, suggestion
       ? `Last time this code was named ${suggestion}. Use that, change it, or keep the code as it is.`
-      : "Give it a name to show on its Items (such as XTS 5000), or keep the code as it is. "
+      : `Give it a name to show on its Items (such as XTS 5000), or keep the code as it is. `
         + `${kit.name} remembers your answer for every Item scanned with this code.`),
     messageLine(message),
     form,
@@ -401,22 +425,29 @@ function scanList(kit) {
       : el("p", { class: "empty" }, "Nothing scanned yet. Scan with your phone; each Item appears here."));
 }
 
+/** "Serial read from a Code 128": a line for each value read from a code. */
+function readLines(formats) {
+  return record.fields().filter(f => formats?.[f.id]).map(f => el("p", { class: "meta" }, `${f.name} ${readFrom(formats[f.id], true)}`));
+}
+
+/** A note for each Unique Field holding a product code (a UPC or EAN), which every unit of a product shares. */
+function productNotes(draft) {
+  return record.fields().filter(f => f.unique && isProductCode(draft.formats?.[f.id])).map(f => el("p", { class: "note" },
+    `This ${formatName(draft.formats[f.id])} in ${f.name} is probably a product code, not a serial number: every unit of a product `
+    + "has the same one. If the label also has a serial number, scan or type that instead."));
+}
+
 function itemFormScreen(kit, message) {
   const mode = ADDING_BY[adding.by];
   const draft = adding.draft;
   const saveAndNext = el("button", { type: "submit" }, mode.saveAndNext);
   const saveOnly = el("button", { type: "button", class: "secondary" }, "Save");
   const leave = el("button", { type: "button", class: "secondary" }, mode.leave);
-  const form = itemForm({ kit, draft, focusModel: mode.focusModel, buttons: [saveAndNext, saveOnly, leave] });
+  const form = itemForm({ kit, draft, focusFirst: mode.focusFirst, buttons: [saveAndNext, saveOnly, leave] });
 
   async function saveItem(thenNext, confirmed = false) {
     form.sync();
-    // Keep the code format only if the Serial still comes from what was read (e.g. a trimmed prefix);
-    // a Serial replaced by hand counts as typed in.
-    const serial = draft.serial.trim();
-    const format = serial && draft.format && draft.raw?.includes(serial) ? draft.format : undefined;
-    const result = record.addItem(kit.id, serial, draft.at ?? new Date().toISOString(),
-      { format, values: draft.values, confirmed, model: draft.model, modelCode: draft.modelCode, photos: draft.photos });
+    const result = record.addItem(kit.id, draft.at ?? new Date().toISOString(), { ...form.extras(), values: draft.values, confirmed });
     if (form.stopFor(result, () => saveItem(thenNext, true))) return;
     if (!(await save())) return;
     if (adding?.draft !== draft) return; // a second quick tap left the form already
@@ -428,16 +459,12 @@ function itemFormScreen(kit, message) {
   saveOnly.addEventListener("click", () => saveItem(false));
   leave.addEventListener("click", () => mode.onLeave(kit.id));
 
-  const product = isProductCode(draft.format) && el("p", { class: "note" },
-    `This ${formatName(draft.format)} is probably a product code, not a serial number: every unit of a product `
-    + "has the same one. If the label also has a serial number, scan or type that instead.");
-
   return [phones.formArea(
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "New Item"),
-    draft.format ? el("p", { class: "meta" }, `Serial ${readFrom(draft.format, true)}`) : "",
+    ...readLines(draft.formats),
     messageLine(message),
-    product || "",
+    ...productNotes(draft),
     form.element,
   )];
 }
@@ -445,18 +472,18 @@ function itemFormScreen(kit, message) {
 /** Change or delete a saved Item. There's no moving: delete it here and scan it into the other Kit. */
 function itemEditScreen(kit, item, message) {
   if (editing?.itemId !== item.id) {
-    editing = { itemId: item.id, draft: { model: item.model ?? "", modelCode: item.modelCode, serial: item.serial,
-      values: { ...item.values }, photos: item.photos ?? [] } };
+    editing = { itemId: item.id, draft: { values: { ...item.values }, codes: { ...item.codes }, formats: { ...item.formats },
+      raws: { ...item.values }, photos: item.photos ?? [] } };
   }
   const draft = editing.draft;
+  const title = itemTitle(item);
   const saveButton = el("button", { type: "submit" }, "Save changes");
   const cancel = el("a", { href: kitLink(kit), class: "button secondary" }, "Cancel");
   const form = itemForm({ kit, draft, buttons: [saveButton, cancel] });
 
   async function saveChanges(confirmed = false) {
     form.sync();
-    const result = record.editItem(kit.id, item.id, draft.serial.trim(),
-      { values: draft.values, confirmed, model: draft.model, modelCode: draft.modelCode, photos: draft.photos });
+    const result = record.editItem(kit.id, item.id, { ...form.extras(), values: draft.values, confirmed });
     if (form.stopFor(result, () => saveChanges(true))) return;
     if (await save()) location.hash = kitLink(kit);
   }
@@ -464,12 +491,12 @@ function itemEditScreen(kit, item, message) {
 
   const deleteItem = askBeforeDeleting({
     button: "Delete Item",
-    text: `This deletes ${item.serial} from ${kit.name}.`,
+    text: `This deletes ${title} from ${kit.name}.`,
     yes: "Yes, delete it",
     async onYes() {
       record.deleteItem(kit.id, item.id);
       if (!(await save())) return;
-      nextNotice = `Deleted ${item.serial} from ${kit.name}.`;
+      nextNotice = `Deleted ${title} from ${kit.name}.`;
       location.hash = kitLink(kit);
     },
   });
@@ -477,7 +504,8 @@ function itemEditScreen(kit, item, message) {
   return [
     el("p", { class: "meta" }, `Kit: ${kit.name}`),
     el("h1", {}, "Edit Item"),
-    el("p", { class: "meta" }, item.format ? `Serial ${readFrom(item.format, true)}` : "Serial typed in", " · ",
+    ...readLines(item.formats),
+    el("p", { class: "meta" }, Object.keys(item.formats ?? {}).length ? "Scanned " : "Typed in ",
       el("time", { datetime: item.scannedAt }, formatDateTime(item.scannedAt))),
     messageLine(message),
     form.element,
@@ -557,105 +585,139 @@ function askBeforeDeleting({ button, text, yes, onYes }) {
 }
 
 /**
- * The Item form shared by new and saved Items: the Model, the Serial, then each Field, then the
- * Photos and the buttons, with room above the buttons for a refusal or a "Save anyway?" question.
- * draft: { model, modelCode, serial, format?, raw?, values, photos } (kept up to date by sync(), and
- * before each scan from the form, so leaving to scan loses nothing).
+ * The Item form shared by new and saved Items: a box for each Field in Settings order (suited to its
+ * type, with a Scan button where it has one), then the Photos and the buttons, with room above the
+ * buttons for a refusal or a "Save anyway?" question.
+ * draft: { values, codes, formats, raws, photos } (kept up to date by sync(), and before each scan
+ * from the form, so leaving to scan loses nothing). codes: the code each Code name stands for;
+ * formats and raws: the code format and text each value was read from.
  */
-function itemForm({ kit, draft, buttons, focusModel = false }) {
-  const modelBox = el("input", { id: "item-model", autocomplete: "off", autocapitalize: "characters", enterkeyhint: "next",
-    ...(focusModel && { autofocus: "" }) });
-  modelBox.value = draft.model ?? "";
-  const modelChoices = choicesFor(modelBox, "Model", typed => record.matchingModels(typed));
-  const modelCodeLine = el("p", { class: "small model-code" });
-  const showCode = () => {
-    modelCodeLine.textContent = draft.modelCode && draft.modelCode !== modelBox.value.trim() ? `Model code ${draft.modelCode}` : "";
-    modelCodeLine.hidden = !modelCodeLine.textContent;
-  };
-  showCode();
-  // A Model changed by hand isn't the scanned code any more; a known Model fills in the Fields.
-  modelBox.addEventListener("input", () => { draft.modelCode = undefined; showCode(); });
-  modelBox.addEventListener("change", () => fillIn(record.valuesForModel({ model: modelBox.value })));
-  modelChoices.onPick = pick => fillIn(record.valuesForModel({ model: pick }));
-
-  const serial = draft.serial ?? "";
-  const serialBox = el("textarea", {
-    id: "item-serial", rows: String(Math.min(8, serial.split("\n").length + 1)),
-    autocomplete: "off", autocapitalize: "characters", spellcheck: "false",
-  });
-  serialBox.value = serial;
-  const fieldInputs = record.fields().map(field => fieldInput(field, draft.values?.[field.id] ?? ""));
+function itemForm({ kit, draft, buttons, focusFirst = false }) {
+  draft.codes ??= {}; draft.formats ??= {}; draft.raws ??= {};
+  const fields = record.fields();
+  const boxes = fields.map((field, i) => fieldBox(field, focusFirst && i === 0));
   const strip = photoStrip({
-    photos: draft.photos ?? [], max: MAX_PHOTOS, label: draft.serial || "this Item", viewer: photos, keep: keepPhoto,
+    photos: draft.photos ?? [], max: MAX_PHOTOS, viewer: photos, keep: keepPhoto,
+    label: fields.map(f => draft.values[f.id]).find(v => v && typeof v === "string" && v !== "yes") || "this Item",
     onChange: list => { draft.photos = list; },
     onProblem: text => show(el("p", { role: "alert", class: "error" }, text)),
   });
   const problemSlot = el("div", { class: "problem-slot" });
   const element = el("form", { class: "stack-form" },
-    el("div", { class: "field-input" }, el("label", { for: "item-model" }, "Model"),
-      el("div", { class: "row" }, modelBox, scanFor("Model", read => {
-        sync();
-        askModelName(kit.id, read.raw.trim(), name => { useModel(draft, name, read.raw.trim()); render(); });
-      })),
-      modelChoices.element, modelCodeLine),
-    el("div", { class: "field-input" }, el("label", { for: "item-serial" }, "Serial"),
-      el("div", { class: "row" }, serialBox, scanFor("Serial", read => {
-        sync();
-        Object.assign(draft, { serial: read.raw, raw: read.raw, format: read.format });
-      }))),
-    ...fieldInputs.map(f => f.element),
+    ...boxes.map(b => b.element),
     el("h2", { class: "small-heading" }, "Photos"),
     strip.element,
     problemSlot,
     el("div", { class: "buttons" }, ...buttons));
-  // Changing the Serial answers the question, so it goes away.
-  serialBox.addEventListener("input", () => problemSlot.replaceChildren());
+  // Changing a value answers the question, so it goes away.
+  element.addEventListener("input", event => { if (!event.target.closest(".photo-strip")) problemSlot.replaceChildren(); });
 
   function show(...content) {
     problemSlot.replaceChildren(...content);
     problemSlot.scrollIntoView?.({ block: "center" });
   }
 
-  /** Put known Field values into the boxes. */
+  /** Put known values (a value that fills in the others) into the boxes. */
   function fillIn(values) {
     if (!values) return;
-    for (const f of fieldInputs) { f.input.value = values[f.fieldId] ?? ""; f.input.dispatchEvent(new Event("input")); }
+    for (const b of boxes) if (b.field.id in values) b.set(values[b.field.id]);
   }
 
   /** Copy what's on the form into the draft. */
   function sync() {
-    draft.model = modelBox.value.trim();
-    draft.serial = serialBox.value;
-    draft.values = Object.fromEntries(fieldInputs.map(f => [f.fieldId, f.input.value]));
+    for (const b of boxes) draft.values[b.field.id] = b.value();
     draft.photos = strip.photos();
   }
 
   /** A Scan button beside a box: the camera reads the value, then the form comes back with it. */
-  function scanFor(label, take) {
-    const button = el("button", { type: "button", class: "secondary scan-field" }, "Scan", el("span", { class: "visually-hidden" }, ` ${label}`));
+  function scanFor(field, take) {
+    const button = el("button", { type: "button", class: "secondary scan-field" }, "Scan", el("span", { class: "visually-hidden" }, ` ${field.name}`));
     button.addEventListener("click", () => {
       sync();
-      fieldScan = { kitId: kit.id, label, take };
+      fieldScan = { kitId: kit.id, label: field.name, take };
       render();
       scanner.scan();
     });
     return button;
   }
 
-  function fieldInput(field, value) {
+  /** One Field's box, suited to its type: { field, element, value(), set(value) }. */
+  function fieldBox(field, focus) {
     const id = `field-${field.id}`;
-    const input = el("input", { id, autocomplete: "off", enterkeyhint: "next" });
-    input.value = value;
-    const choices = choicesFor(input, field.name, typed => record.matchingPicks(field.id, typed));
-    const box = field.scannable
-      ? el("div", { class: "row" }, input, scanFor(field.name, read => { sync(); draft.values[field.id] = read.raw.trim(); }))
-      : input;
-    return { fieldId: field.id, input, element: el("div", { class: "field-input" }, el("label", { for: id }, field.name), box, choices.element) };
+    const value = draft.values[field.id] ?? "";
+    const label = el("label", { for: id }, field.name);
+    let input, extra = [];
+    if (field.type === "yesno") {
+      input = el("input", { type: "checkbox", id });
+      input.checked = value === "yes" || value === true;
+      return { field, element: el("div", { class: "field-input scannable" }, input, label),
+        value: () => input.checked ? "yes" : "", set: v => { input.checked = v === "yes"; } };
+    }
+    if (field.type === "choice") {
+      const options = [...field.choices];
+      if (value && !options.includes(value)) options.push(value); // a Choice since removed, kept on this Item
+      input = el("select", { id }, el("option", { value: "" }, "—"), ...options.map(c => el("option", { value: c }, c)));
+      input.value = value;
+    } else if (field.type === "longtext" || (field.type === "text" && String(value).includes("\n"))) {
+      input = el("textarea", { id, rows: String(Math.min(8, Math.max(field.type === "longtext" ? 3 : 2, String(value).split("\n").length + 1))),
+        autocomplete: "off", ...(field.type === "text" && { autocapitalize: "characters", spellcheck: "false" }) });
+      input.value = value;
+    } else if (field.type === "date") {
+      input = el("input", { type: "date", id });
+      input.value = value;
+      const today = el("button", { type: "button", class: "secondary scan-field", "data-phone-skip": "" }, "Today");
+      today.addEventListener("click", () => { input.value = localDate(new Date()); input.dispatchEvent(new Event("input", { bubbles: true })); });
+      extra.push(today);
+    } else {
+      input = el("input", { id, autocomplete: "off", enterkeyhint: "next",
+        ...(field.type === "number" ? { inputmode: "decimal" } : { autocapitalize: "characters" }) });
+      input.value = value;
+    }
+    if (focus) input.setAttribute("autofocus", "");
+
+    // The code a Code name stands for, shown under it; typing over it makes it a typed value.
+    const codeLine = el("p", { class: "small model-code" });
+    const showCode = () => {
+      const code = draft.codes[field.id];
+      codeLine.textContent = field.namesCodes && code && code !== input.value.trim() ? `${field.name} code ${code}` : "";
+      codeLine.hidden = !codeLine.textContent;
+    };
+    showCode();
+    input.addEventListener("input", () => { delete draft.codes[field.id]; showCode(); });
+    if (field.fillsIn) input.addEventListener("change", () => fillIn(record.valuesFilledBy(field.id, { value: input.value })));
+
+    const choices = field.type === "text" && !field.unique
+      ? choicesFor(input, field.name, typed => record.matchingPicks(field.id, typed)) : null;
+    if (choices && field.fillsIn) choices.onPick = pick => fillIn(record.valuesFilledBy(field.id, { value: pick }));
+
+    if (field.scan !== SCAN_OFF) {
+      extra.unshift(scanFor(field, read => {
+        const raw = read.raw.trim();
+        if (field.type === "number" && !/^-?\d+(\.\d+)?$/.test(raw)) return render(`That code (${raw}) isn't a number, so it can't go in ${field.name}.`);
+        sync();
+        if (field.namesCodes) {
+          return askCodeName(kit.id, field.id, raw, name => { useCode(draft, field, name, raw, read.format); render(); });
+        }
+        useRead(draft, field, read);
+      }));
+    }
+    const box = extra.length ? el("div", { class: "row" }, input, ...extra) : input;
+    return { field, element: el("div", { class: "field-input" }, label, box, ...(choices ? [choices.element] : []), codeLine),
+      value: () => input.value, set: v => { input.value = v ?? ""; input.dispatchEvent(new Event("input", { bubbles: true })); } };
   }
 
   return {
     element,
     sync,
+    /** The codes, code formats and Photos to save with the values (a format only while its value is still the one read). */
+    extras() {
+      const formats = {};
+      for (const [id, format] of Object.entries(draft.formats)) {
+        const value = String(draft.values[id] ?? "").trim();
+        if (value && (draft.codes[id] || String(draft.raws[id] ?? "").includes(value))) formats[id] = format;
+      }
+      return { codes: draft.codes, formats, photos: draft.photos ?? [] };
+    },
     /**
      * If the Kit record didn't save, show why (or ask to save anyway, calling saveAnyway on yes)
      * and return true. Everything typed stays on the form.
@@ -667,8 +729,8 @@ function itemForm({ kit, draft, buttons, focusModel = false }) {
       }
       if (result.outcome === NEEDS_CONFIRMING) {
         show(question({
-          text: result.reason, yes: "Save anyway", no: "Change the Serial", onYes: saveAnyway,
-          onNo: () => { problemSlot.replaceChildren(); serialBox.focus(); },
+          text: result.reason, yes: "Save anyway", no: "Change it", onYes: saveAnyway,
+          onNo: () => { problemSlot.replaceChildren(); element.querySelector("input, textarea, select")?.focus(); },
         }).element);
         return true;
       }
@@ -718,14 +780,21 @@ async function recordExport(kitIds, now, name, how) {
   location.hash = "#";
 }
 
-/** What a new Item in this Kit starts with: no Model or Serial, and the previous Item's Field values. */
-const newDraft = kitId => ({ model: "", modelCode: undefined, serial: "", values: record.startingValues(kitId), photos: [] });
+/** What a new Item in this Kit starts with: the previous Item's values (see startingValues). */
+const newDraft = kitId => ({ values: record.startingValues(kitId), codes: {}, formats: {}, raws: {}, photos: [] });
 
-/** Scan a new Item into this Kit: its Model first, then its Serial, then the Item form. */
+/** The step after this Field in the scan sequence: the next Field's id, or "form". */
+function nextStep(fieldId) {
+  const sequence = record.scanSequence();
+  return sequence[sequence.findIndex(f => f.id === fieldId) + 1]?.id ?? "form";
+}
+
+/** Scan a new Item into this Kit: each Field in the scan sequence in turn, then the Item form. */
 function startScanning(kitId) {
-  adding = { kitId, by: "scan", step: "model", draft: newDraft(kitId), lastItemId: adding?.kitId === kitId ? adding.lastItemId : undefined };
+  const [first] = record.scanSequence();
+  adding = { kitId, by: "scan", step: first?.id ?? "form", draft: newDraft(kitId), lastItemId: adding?.kitId === kitId ? adding.lastItemId : undefined };
   render();
-  scanner.scan();
+  if (first) scanner.scan();
 }
 
 function startTyping(kitId) {
@@ -735,8 +804,8 @@ function startTyping(kitId) {
 }
 
 /**
- * Move the new Item on to a step: the camera looks for its code, or the form opens. (The camera
- * stays open behind the form, paused, so the next Item's scan starts straight away.)
+ * Move the new Item on to a step: the camera looks for the next Field's code, or the form opens.
+ * (The camera stays open behind the form, paused, so the next Item's scan starts straight away.)
  */
 function goToStep(step) {
   adding.step = step;
@@ -744,20 +813,36 @@ function goToStep(step) {
   if (step !== "form") scanner.scan();
 }
 
-/** The Model as named, from this code, and the Field values its latest Item had (if known). */
-function useModel(draft, name, code) {
-  draft.model = name;
-  draft.modelCode = code;
-  const known = record.valuesForModel({ model: name, modelCode: code });
-  if (known) draft.values = known;
+/** A code read into a Field (not one naming its codes): the value, how it was read, and what it fills in. */
+function useRead(draft, field, read) {
+  draft.values[field.id] = read.raw;
+  draft.raws[field.id] = read.raw;
+  draft.formats[field.id] = read.format;
+  delete draft.codes[field.id];
+  if (field.fillsIn) Object.assign(draft.values, record.valuesFilledBy(field.id, { value: read.raw }) ?? {});
 }
 
-/** Call done(name) with this Kit's name for a Model code, asking for one first if the Kit hasn't seen it. */
-function askModelName(kitId, code, done) {
-  const known = record.modelName(kitId, code);
+/** A code read into a Field that names its codes: the name, the code, and what it fills in. */
+function useCode(draft, field, name, code, format) {
+  draft.values[field.id] = name;
+  draft.codes[field.id] = code;
+  draft.raws[field.id] = name;
+  if (format) draft.formats[field.id] = format;
+  if (field.fillsIn) Object.assign(draft.values, record.valuesFilledBy(field.id, { value: name, code }) ?? {});
+}
+
+/** Call done(name) with this Kit's name for a code in this Field, asking for one first if the Kit hasn't seen it. */
+function askCodeName(kitId, fieldId, code, done) {
+  const known = record.codeName(kitId, fieldId, code);
   if (known !== undefined) return done(known);
-  naming = { kitId, code, suggestion: record.suggestedModelName(code), done };
+  naming = { kitId, fieldId, code, suggestion: record.suggestedCodeName(fieldId, code), done };
   render();
+}
+
+/** Today as YYYY-MM-DD, for a Date Field. */
+function localDate(date) {
+  const pad = n => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** The stored pictures of these Photos, as data: addresses (for a Dataset file): { [id]: address }. */
@@ -817,30 +902,36 @@ function handleRead(read) {
     take(read);
     return render();
   }
-  if (!adding || naming) return; // scanning was stopped while this code was being read
+  if (!adding || naming || adding.step === "form") return; // scanning was stopped while this code was being read
   const draft = adding.draft;
-  if (adding.step === "model") {
-    const code = read.raw.trim();
-    return askModelName(adding.kitId, code, name => {
+  const field = record.field(adding.step);
+  if (!field) return;
+  const raw = read.raw.trim();
+  if (field.type === "number" && !/^-?\d+(\.\d+)?$/.test(raw)) {
+    render(`That code (${raw}) isn't a number, so it can't go in ${field.name}. Scan another, or skip it.`);
+    return scanner.scan();
+  }
+  if (field.namesCodes) {
+    return askCodeName(adding.kitId, field.id, raw, name => {
       if (adding?.draft !== draft) return;
-      useModel(draft, name, code);
-      goToStep("serial");
+      useCode(draft, field, name, raw, read.format);
+      draft.at ??= read.at;
+      goToStep(nextStep(field.id));
     });
   }
-  if (adding.step === "serial") {
-    Object.assign(draft, { serial: read.raw, raw: read.raw, format: read.format, at: read.at });
-    goToStep("form");
-  }
+  useRead(draft, field, read);
+  draft.at ??= read.at;
+  goToStep(nextStep(field.id));
 }
 
 /** Whether a screen with the camera looking for a code is showing. */
-const cameraWanted = () => Boolean(fieldScan) || (adding?.by === "scan" && ["model", "serial"].includes(adding.step) && !naming);
+const cameraWanted = () => Boolean(fieldScan) || (adding?.by === "scan" && adding.step !== "form" && !naming);
 
 /** Where a scan would go now, for a linked Phone scanner ("scanning the Model for Radio Cache 3"), or null if nowhere. */
 function scanTarget() {
   if (!cameraWanted()) return null;
   if (fieldScan) return `scanning ${fieldScan.label}`;
-  return `scanning the ${adding.step === "model" ? "Model" : "Serial"} for ${record.kit(adding.kitId)?.name ?? ""}`;
+  return `scanning the ${record.field(adding.step)?.name ?? ""} for ${record.kit(adding.kitId)?.name ?? ""}`;
 }
 
 function stopAdding() {

@@ -1,8 +1,8 @@
-// Scanning the Model first (named once per Kit), scanning into a Scannable Field, and Photos of
-// Items and Kits, on screen and in the Export and Dataset file. The camera is Chromium's fake one;
+// A Model Field that names its codes and fills in the others, scanned first; a Field with a Scan
+// button; and Photos of Items and Kits, on screen and in the Export and Dataset file. The camera is Chromium's fake one;
 // codes are read from pictures through "Take a photo".
 import { test, expect } from "@playwright/test";
-import { FAKE_CAMERA_ARGS, codePicture, createKit, serialBox, downloadExport, openWorkbook, sheetRows } from "./helpers.js";
+import { FAKE_CAMERA_ARGS, codePicture, createKit, serialBox, downloadExport, openWorkbook, sheetRows, start, field, SERIAL, RADIO_FIELDS } from "./helpers.js";
 
 test.use({ launchOptions: { args: FAKE_CAMERA_ARGS } });
 
@@ -12,20 +12,8 @@ const PICTURE = codePicture("QRCode-Make-Motorola-Model-APX-6000-Serial-475C.png
 const modelBox = page => page.getByRole("textbox", { name: "Model", exact: true });
 const readCode = (page, code) => page.getByLabel("Take a photo").setInputFiles(codePicture(code.file));
 
-async function addField(page, name, { scannable = false } = {}) {
-  await page.goto("/#settings");
-  await page.getByLabel("New Field").fill(name);
-  await page.getByRole("button", { name: "Add Field" }).click();
-  await expect(page.locator(".field-head .name").filter({ hasText: name })).toHaveCount(1);
-  if (scannable) {
-    await page.getByLabel(`Scannable: ${name} has a barcode or QR code to scan`).check();
-    await expect(page.getByRole("status")).toContainText(`${name} is Scannable`);
-  }
-}
-
 test("the Model is scanned first, named once per Kit, and a known Model fills in the Fields", async ({ page }) => {
-  await addField(page, "Make");
-  await page.goto("/");
+  await start(page, RADIO_FIELDS);
   await createKit(page, "Radio Cache 3");
   await page.getByRole("button", { name: "Scan", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Scan the Model" })).toBeVisible();
@@ -53,14 +41,14 @@ test("the Model is scanned first, named once per Kit, and a known Model fills in
   await expect(modelBox(page)).toHaveValue("XTS 5000");
   await expect(page.getByRole("textbox", { name: "Make" })).toHaveValue("Motorola");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".items .model")).toHaveText(["XTS 5000", "XTS 5000"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["XTS 5000", "XTS 5000"]);
 
   // A typo? Rename it once in Model names: every Item with that code follows.
-  await page.getByText("Model names (1)").click();
+  await page.getByText("Code names (1)").click();
   page.once("dialog", dialog => dialog.accept("XTS-5000"));
   await page.getByRole("button", { name: "Rename the Model XTS 5000" }).click();
   await expect(page.getByRole("status")).toContainText("2 Items now show XTS-5000");
-  await expect(page.locator(".items .model")).toHaveText(["XTS-5000", "XTS-5000"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["XTS-5000", "XTS-5000"]);
 
   // Another Kit asks again, offering the name used last time; Keep code keeps the code instead.
   await page.goto("/#");
@@ -81,12 +69,10 @@ test("the Model is scanned first, named once per Kit, and a known Model fills in
   ]);
 });
 
-test("a Scannable Field has a Scan button on the Item form; what's typed stays while it scans", async ({ page }) => {
-  await addField(page, "Asset Tag", { scannable: true });
-  await addField(page, "Condition");
-  await page.goto("/");
+test("a Field with a Scan button: scanned from the Item form, and what's typed stays while it scans", async ({ page }) => {
+  await start(page, [field("Model"), SERIAL, field("Asset Tag", { scan: "button" }), field("Condition")]);
   await createKit(page, "Laptops");
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await expect(modelBox(page)).toBeFocused();
   await expect(page.getByRole("button", { name: "Scan Condition" })).toHaveCount(0);
   await modelBox(page).fill("Latitude 5440");
@@ -106,19 +92,19 @@ test("a Scannable Field has a Scan button on the Item form; what's typed stays w
   await page.getByRole("button", { name: "Back to the form" }).click();
   await expect(page.getByRole("textbox", { name: "Asset Tag" })).toHaveValue(MODEL.text);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".items .model")).toHaveText(["Latitude 5440"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["Latitude 5440"]);
 
   // Editing a saved Item can scan too.
-  await page.getByRole("link", { name: "Edit LT-1" }).click();
+  await page.getByRole("link", { name: "Edit Latitude 5440" }).click();
   await page.getByRole("button", { name: "Scan Serial" }).click();
   await readCode(page, SERIALS[0]);
   await expect(serialBox(page)).toHaveValue(SERIALS[0].text);
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.locator(".items .serial")).toHaveText([SERIALS[0].text]);
+  await expect(page.locator(".items .item-detail")).toHaveText([SERIALS[0].text]);
 });
 
 test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset file when chosen", async ({ page, browser }, testInfo) => {
-  await page.goto("/");
+  await start(page);
   await createKit(page, "Radio Cache 3");
 
   // The Kit's own Photo, saved straight away.
@@ -127,7 +113,7 @@ test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset
   await expect(page.getByRole("img", { name: "Photo 1 of Radio Cache 3" })).toBeVisible();
 
   // Two Photos on an Item; one deleted before saving.
-  await page.getByRole("button", { name: "Type a Serial" }).click();
+  await page.getByRole("button", { name: "Type an Item" }).click();
   await serialBox(page).fill("SN-1");
   const photos = page.getByRole("group", { name: "Photos of this Item" });
   // Take photo opens the phone's camera straight away; Choose photo picks one already on the phone.
@@ -143,7 +129,7 @@ test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset
   const size = await photos.getByRole("img").first().evaluate(img => [img.naturalWidth, img.naturalHeight]);
   expect(Math.max(...size)).toBeLessThanOrEqual(1600);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".items .serial")).toHaveText(["SN-1"]);
+  await expect(page.locator(".items .item-title")).toHaveText(["SN-1"]);
 
   // Shown small in the list, full size when tapped; still there after a reload.
   await page.reload();
@@ -175,6 +161,7 @@ test("Photos of Items and Kits are kept, shown, and go in the Export and Dataset
   const file = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(file);
   const other = await (await browser.newContext()).newPage();
+  await start(other);
   await other.goto("/#settings");
   await other.getByLabel("Load dataset file").setInputFiles(file);
   await expect(other.getByRole("alertdialog", { name: "Load dataset file" })).toContainText("1 Kit with 1 Item and 2 Photos");
