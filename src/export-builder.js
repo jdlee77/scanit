@@ -13,14 +13,22 @@ const FORBIDDEN = /[:\\/?*[\]]/g;
 // our own Summary sheet, and "History", which Excel reserves.
 const TAKEN_NAMES = [SUMMARY, "History"];
 
+// Photos in the workbook are shown this tall (in pixels), each in its own cell.
+const PHOTO_HEIGHT = 80;
+const PHOTO_MAX_WIDTH = 120;
+const PHOTO_COLUMN_WIDTH = 18; // characters: room for the widest
+
 /**
  * Workbook content for the Export of the Kits with these ids (all Kits if left out), in Kit order:
- * { sheets: [{ name, rows, headerRow }] }.
+ * { sheets: [{ name, rows, headerRow, pictures }] }.
  * Cells are text, numbers or Dates; headerRow is the index of the row shown in bold.
  * A Kit with Notes has them at the top of its sheet, one row per line, then a blank row, then the table.
  * Text with line breaks (Notes in the Summary, multi-line Serials) is set to wrap in Excel.
+ * photos: to include the Photos, a Map of Photo id -> the picture's JPEG bytes. Each Kit's own
+ * Photos then go above its table (one per row, under "Kit Photos"), and each Item's in Photo
+ * columns at the end of its row. pictures: [{ row, col, photo, bytes }] to place on the sheet.
  */
-export function buildExport(record, kitIds) {
+export function buildExport(record, kitIds, { photos } = {}) {
   const included = kitIds && new Set(kitIds);
   const kits = record.kits().filter(k => !included || included.has(k.id));
   const names = sheetNames(kits.map(k => k.name));
@@ -31,17 +39,38 @@ export function buildExport(record, kitIds) {
       ...kits.map(k => [k.name, new Date(k.createdAt), k.items.length, k.notes ?? ""])],
   };
   const fields = record.fields();
+  const withBytes = list => photos ? (list ?? []).filter(p => photos.has(p.id)) : [];
   const kitSheets = kits.map((kit, i) => {
     // Blank lines inside the Notes are left out, so the only blank row is the one before the table.
     const lines = (kit.notes ?? "").split("\n").map(line => line.trim()).filter(Boolean);
     const notes = lines.length ? [...lines.map(line => [line]), []] : [];
+    const pictures = [];
+    const kitPhotos = withBytes(kit.photos);
+    const top = [...notes];
+    if (kitPhotos.length) {
+      top.push(["Kit Photos"]);
+      for (const photo of kitPhotos) {
+        pictures.push({ row: top.length, col: 0, photo, bytes: photos.get(photo.id) });
+        top.push([]);
+      }
+      top.push([]);
+    }
+    const photoColumns = Math.max(0, ...kit.items.map(item => withBytes(item.photos).length));
+    const headerRow = top.length;
+    const fixed = 4 + fields.length; // Model, Model code, Serial, the Fields, Scanned at
+    kit.items.forEach((item, n) => withBytes(item.photos).forEach((photo, p) =>
+      pictures.push({ row: headerRow + 1 + n, col: fixed + p, photo, bytes: photos.get(photo.id) })));
     return {
       name: names[i + 1],
-      headerRow: notes.length,
+      headerRow,
+      pictures,
+      photoColumns: Array.from({ length: photoColumns }, (_, p) => fixed + p),
       rows: [
-        ...notes,
-        ["Serial", ...fields.map(f => f.name), "Scanned at"],
-        ...kit.items.map(item => [item.serial, ...fields.map(f => item.values?.[f.id] ?? ""), new Date(item.scannedAt)]),
+        ...top,
+        ["Model", "Model code", "Serial", ...fields.map(f => f.name), "Scanned at",
+          ...Array.from({ length: photoColumns }, (_, p) => `Photo ${p + 1}`)],
+        ...kit.items.map(item => [item.model ?? "", item.modelCode && item.modelCode !== item.model ? item.modelCode : "",
+          item.serial, ...fields.map(f => item.values?.[f.id] ?? ""), new Date(item.scannedAt)]),
       ],
     };
   });
@@ -85,8 +114,9 @@ const STYLE = { header: 1, dateTime: 2, wrap: 3 }; // indexes into cellXfs in st
 /** Encode workbook content as the bytes of an .xlsx file. */
 export function encodeXlsx({ sheets }) {
   const strings = new SharedStrings();
+  const drawings = sheets.map((s, i) => s.pictures?.length ? i : null).filter(i => i !== null);
   const files = {
-    "[Content_Types].xml": contentTypes(sheets.length),
+    "[Content_Types].xml": contentTypes(sheets.length, drawings),
     "_rels/.rels": rootRels(),
     "docProps/core.xml": coreProps(),
     "docProps/app.xml": appProps(),
@@ -94,15 +124,60 @@ export function encodeXlsx({ sheets }) {
     "xl/_rels/workbook.xml.rels": workbookRels(sheets.length),
     "xl/styles.xml": styles(),
   };
-  sheets.forEach((sheet, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = worksheet(sheet, strings); });
+  // Each picture is stored once (xl/media), however many sheets show it.
+  const media = new Map(); // Photo id -> file name
+  const pictureFiles = {};
+  sheets.forEach((sheet, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = worksheet(sheet, strings);
+    if (!sheet.pictures?.length) return;
+    for (const { photo, bytes } of sheet.pictures) {
+      if (media.has(photo.id)) continue;
+      const name = `image${media.size + 1}.jpeg`;
+      media.set(photo.id, name);
+      pictureFiles[`xl/media/${name}`] = bytes;
+    }
+    files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `<Relationships xmlns="${NS_PKG_REL}">`
+      + `<Relationship Id="rId1" Type="${NS_REL}/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`;
+    files[`xl/drawings/drawing${i + 1}.xml`] = drawing(sheet.pictures);
+    files[`xl/drawings/_rels/drawing${i + 1}.xml.rels`] = `<Relationships xmlns="${NS_PKG_REL}">`
+      + sheet.pictures.map((p, n) => `<Relationship Id="rId${n + 1}" Type="${NS_REL}/image" Target="../media/${media.get(p.photo.id)}"/>`).join("")
+      + "</Relationships>";
+  });
   files["xl/sharedStrings.xml"] = strings.xml();
   const zipped = {};
   for (const [path, xml] of Object.entries(files)) zipped[path] = strToU8(XML_HEAD + xml);
+  // Pictures are JPEGs already: squeezing them again gains nothing.
+  for (const [path, bytes] of Object.entries(pictureFiles)) zipped[path] = [bytes, { level: 0 }];
   return zipSync(zipped, { level: 6 });
 }
 
-function worksheet({ rows, headerRow = 0 }, strings) {
+/** A picture's size on the sheet, in pixels: PHOTO_HEIGHT tall (less if it's very wide). */
+function shownSize({ width, height }) {
+  const w = Math.min(PHOTO_MAX_WIDTH, Math.round(PHOTO_HEIGHT * width / height));
+  return { w, h: Math.round(w * height / width) };
+}
+
+// Each picture sits in its cell's top left corner, at its shown size (pixels -> EMUs: 9525 each).
+function drawing(pictures) {
+  const anchors = pictures.map(({ row, col, photo }, n) => {
+    const { w, h } = shownSize(photo);
+    const cx = w * 9525, cy = h * 9525;
+    return `<xdr:oneCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>19050</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from>`
+      + `<xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${n + 2}" name="Photo ${n + 1}"/>`
+      + '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+      + `<xdr:blipFill><a:blip r:embed="rId${n + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
+      + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>`
+      + "</xdr:pic><xdr:clientData/></xdr:oneCellAnchor>";
+  }).join("");
+  return '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+    + `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${NS_REL}">${anchors}</xdr:wsDr>`;
+}
+
+function worksheet({ rows, headerRow = 0, pictures = [], photoColumns = [] }, strings) {
   const widths = [];
+  // Rows holding a picture are tall enough to show it.
+  const tall = new Set(pictures.map(p => p.row));
+  const rowHeight = `${Math.round((PHOTO_HEIGHT + 6) * 0.75)}`; // points
   const rowXml = rows.map((row, r) => {
     const cells = row.map((value, c) => {
       // Notes lines run across the top; they shouldn't stretch the table's first column.
@@ -110,10 +185,13 @@ function worksheet({ rows, headerRow = 0 }, strings) {
       // A blank stays a truly empty cell, so Excel's filters see it as blank.
       return value === "" || value == null ? "" : cell(`${columnLetter(c)}${r + 1}`, value, r === headerRow, strings);
     }).join("");
-    return `<row r="${r + 1}">${cells}</row>`;
+    return `<row r="${r + 1}"${tall.has(r) ? ` ht="${rowHeight}" customHeight="1"` : ""}>${cells}</row>`;
   }).join("");
-  const cols = widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.min(w + 2, 60)}" customWidth="1"/>`).join("");
-  return `<worksheet xmlns="${NS_MAIN}">${cols ? `<cols>${cols}</cols>` : ""}<sheetData>${rowXml}</sheetData></worksheet>`;
+  for (const c of photoColumns) widths[c] = PHOTO_COLUMN_WIDTH - 2;
+  if (pictures.some(p => p.col === 0 && p.row < headerRow)) widths[0] = Math.max(widths[0] ?? 8, PHOTO_COLUMN_WIDTH - 2);
+  const cols = [...widths].map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.min((w ?? 8) + 2, 60)}" customWidth="1"/>`).join("");
+  return `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">${cols ? `<cols>${cols}</cols>` : ""}<sheetData>${rowXml}</sheetData>`
+    + `${pictures.length ? '<drawing r:id="rId1"/>' : ""}</worksheet>`;
 }
 
 function cell(ref, value, isHeader, strings) {
@@ -200,19 +278,22 @@ function appProps() {
     + "<Application>scanit</Application></Properties>";
 }
 
-function contentTypes(sheetCount) {
+function contentTypes(sheetCount, drawings = []) {
   const ct = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   const sheetsXml = Array.from({ length: sheetCount }, (_, i) =>
     `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${ct}.worksheet+xml"/>`).join("");
   return '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
+    + (drawings.length ? '<Default Extension="jpeg" ContentType="image/jpeg"/>' : "")
     + `<Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/>`
     + `<Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/>`
     + `<Override PartName="/xl/sharedStrings.xml" ContentType="${ct}.sharedStrings+xml"/>`
     + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
     + '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
-    + sheetsXml + "</Types>";
+    + sheetsXml
+    + drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("")
+    + "</Types>";
 }
 
 // Cell styles, in STYLE order: normal, bold header, date and time, wrapped text.

@@ -153,6 +153,34 @@ button.danger { background: var(--error); color: var(--bg); }
 .problem p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .problem .row { flex-wrap: wrap; }
 
+/* Model, scanning into a Field, and Photos */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.field-input .row > input, .field-input .row > textarea { flex: 1; }
+.scan-field { flex: none; min-width: 4.5rem; }
+.model-code, .step-hint { margin: 0.25rem 0 0; color: var(--muted); }
+.step-buttons { flex-wrap: wrap; margin: 0.5rem 0; }
+.items .model { color: var(--muted); font-size: 0.95rem; overflow-wrap: anywhere; }
+.scannable { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
+.scannable input { flex: none; width: 1.3rem; height: 1.3rem; }
+.scannable label { margin: 0; font-weight: 400; color: var(--muted); }
+.small-heading { font-size: 1.05rem; margin: 1rem 0 0.3rem; }
+.photo-strip { display: grid; gap: 0.5rem; justify-items: start; }
+.photo-strip .photo-count { margin: 0; }
+.photos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.photos:empty { display: none; }
+.photos li { display: grid; gap: 0.3rem; justify-items: center; }
+.add-photo { margin: 0; }
+img.thumb { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 0.5rem; border: 1px solid var(--line);
+  background: var(--line); cursor: zoom-in; }
+img.thumb.small { width: 3rem; height: 3rem; flex: none; }
+img.thumb.missing { visibility: hidden; }
+dialog.photo-large { max-width: min(96vw, 60rem); padding: 0.6rem; border: 0; border-radius: 0.8rem; background: var(--card); color: var(--ink); }
+dialog.photo-large img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto 0.5rem; border-radius: 0.4rem; }
+dialog.photo-large::backdrop { background: rgba(0, 0, 0, 0.7); }
+.kit-photos, .model-names { margin: 0.8rem 0; }
+.kit-photos summary, .model-names summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
+.model-names .code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
 /* Export screen and export status */
 .kits li a { flex-wrap: wrap; }
 .status { flex-basis: 100%; font-size: 0.9rem; color: var(--muted); }
