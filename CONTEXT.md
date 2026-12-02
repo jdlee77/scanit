@@ -34,7 +34,7 @@ The name a Kit gives a code scanned into a Field that names its codes, such as "
 _Avoid_: alias, label, nickname
 
 **Field type**:
-What kind of value a Field holds, which decides how it's entered and how it appears in the Export: Text (one line, with a Pick list), Number, Date, Yes/No, Choice (one of a fixed list of Choices set up in Settings) or Long text (several lines). Only Text and Number Fields can be scanned.
+What kind of value a Field holds, which decides how it's entered and how it appears in the Export: Text (one line, with a Pick list), Number, Date, Yes/No, Choice (one of a fixed list of Choices set up in Settings) or Long text (several lines). Only Text and Number Fields can be scanned. Renaming a Choice renames it on the Items that have it; removing one leaves those Items as they are.
 _Avoid_: format, kind, input type
 
 **Pick list**:
