@@ -1,7 +1,8 @@
 // The dataset file: everything, saved compactly, then added to or used to replace another record.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KitRecord, REFUSED, DONE } from "../../src/kit-record.js";
+import { REFUSED, DONE } from "../../src/kit-record.js";
+import { SerialRecord as KitRecord } from "./serial-record.js";
 import { datasetFileText, readDatasetFile, datasetFileName, photoCount } from "../../src/dataset-file.js";
 
 const NOW = "2026-11-30T17:00:00.000Z";
@@ -30,7 +31,7 @@ test("a dataset file is compact JSON holding everything, marked as a scanit data
   assert.equal(doc.kind, "dataset");
   assert.equal(doc.savedAt, NOW);
   assert.equal(doc.kits.length, 2);
-  assert.equal(doc.fields[0].name, "Make");
+  assert.deepEqual(doc.fields.map(f => f.name), ["Serial", "Make"]);
   assert.equal(datasetFileName(new Date(2026, 10, 30)), "scanit-dataset-2026-11-30.json");
 });
 
@@ -52,7 +53,7 @@ test("adding a dataset keeps everything here and adds its Kits, Items, Notes, Fi
 
   const kits = mine.kits();
   assert.deepEqual(kits.map(k => k.name), ["Radio Cache 3", "Radio Cache 3 (imported)", "Go-Kit North"]);
-  const imported = kits[1];
+  const imported = mine.kit(kits[1].id);
   assert.equal(imported.notes, "Shelf B");
   assert.deepEqual(imported.items.map(i => i.serial), ["K9P2207731", "K9P2207732"]);
   assert.equal(imported.items[0].format, "code_128");

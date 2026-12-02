@@ -1,7 +1,7 @@
 // The Kit record's rules, checked through its public operations only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KitRecord } from "../../src/kit-record.js";
+import { SerialRecord as KitRecord } from "./serial-record.js";
 
 const T1 = "2026-11-26T17:00:00.000Z";
 const T2 = "2026-11-26T17:05:00.000Z";
@@ -225,7 +225,7 @@ test("editing an Item's Field values grows the Pick list", () => {
   const { item } = record.addItem(kit.id, "SN-1", T2, { values: { [make.id]: "Motorola" } });
   record.editItem(kit.id, item.id, "SN-1", { values: { [make.id]: "Kenwood" } });
   assert.deepEqual(record.kit(kit.id).items[0].values, { [make.id]: "Kenwood" });
-  assert.deepEqual(record.fields()[0].picks, ["Kenwood", "Motorola"]);
+  assert.deepEqual(record.fields()[1].picks, ["Kenwood", "Motorola"]);
 });
 
 test("deleting an Item leaves the rest in scan order", () => {
@@ -357,7 +357,7 @@ test("adding, renaming or reordering a Field changes every exported Kit; Pick li
   const setup = () => {
     const record = new KitRecord();
     const make = record.addField("Make").field;
-    const model = record.addField("Type").field;
+    const model = record.addField("Model").field;
     const { kit } = record.createKit("K", T1);
     record.addItem(kit.id, "SN-1", T2, { values: { [make.id]: "Motorola" } });
     record.markExported([kit.id], T4);
@@ -376,7 +376,7 @@ test("adding, renaming or reordering a Field changes every exported Kit; Pick li
   }
   const unchanged = {
     "renaming a Field to its own name": ({ record, make }) => record.renameField(make.id, "Make"),
-    "moving a Field to where it is": ({ record, make }) => record.moveField(make.id, 0),
+    "moving a Field to where it is": ({ record, make }) => record.moveField(make.id, 1), // after Serial
     "renaming a Pick list value": ({ record, make }) => record.renamePick(make.id, "Motorola", "Moto"),
     "removing a Pick list value": ({ record, make }) => record.removePick(make.id, "Motorola"),
     "loading Settings with only known Fields": ({ record }) => record.mergeSettings({ fields: [{ name: "make", picks: ["Kenwood"] }] }),
