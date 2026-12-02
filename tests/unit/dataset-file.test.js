@@ -44,11 +44,11 @@ test("replacing with a dataset gives an exact copy, export marks included", () =
 
 test("adding a dataset keeps everything here and adds its Kits, Items, Notes, Fields and Pick lists", () => {
   const mine = new KitRecord();
-  const model = mine.addField("Model").field;
+  const model = mine.addField("Type").field;
   mine.addField("make"); // the same Field, named in another case
   mine.createKit("Radio Cache 3", NOW);
   const result = mine.addDataset(roundTrip(sample()).data);
-  assert.deepEqual(result, { outcome: DONE, kits: 2, items: 3, fields: 0 });
+  assert.deepEqual(result, { outcome: DONE, kits: 2, items: 3, fields: 0, photoIds: {} });
 
   const kits = mine.kits();
   assert.deepEqual(kits.map(k => k.name), ["Radio Cache 3", "Radio Cache 3 (imported)", "Go-Kit North"]);

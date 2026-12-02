@@ -7,7 +7,7 @@ import { settingsFileText, readSettingsFile, settingsFileName } from "../../src/
 function phoneWithSettings() {
   const record = new KitRecord();
   const make = record.addField("Make").field.id;
-  record.addField("Model");
+  record.addField("Type");
   const { kit } = record.createKit("Radio Cache 3", "2026-11-26T17:00:00.000Z");
   record.addItem(kit.id, "SN-1", "2026-11-26T17:05:00.000Z", { values: { [make]: "Motorola" } });
   return record;
@@ -18,7 +18,7 @@ test("a Settings file loaded on another phone gives it the same Fields and Pick 
   const otherPhone = new KitRecord();
   const result = otherPhone.mergeSettings(readSettingsFile(text));
   assert.equal(result.outcome, "done");
-  assert.deepEqual(otherPhone.settings(), { fields: [{ name: "Make", picks: ["Motorola"] }, { name: "Model", picks: [] }] });
+  assert.deepEqual(otherPhone.settings(), { fields: [{ name: "Make", picks: ["Motorola"] }, { name: "Type", picks: [] }] });
 });
 
 test("a Settings file holds no Kits, Items or Serials", () => {

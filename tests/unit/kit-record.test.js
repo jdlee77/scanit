@@ -357,7 +357,7 @@ test("adding, renaming or reordering a Field changes every exported Kit; Pick li
   const setup = () => {
     const record = new KitRecord();
     const make = record.addField("Make").field;
-    const model = record.addField("Model").field;
+    const model = record.addField("Type").field;
     const { kit } = record.createKit("K", T1);
     record.addItem(kit.id, "SN-1", T2, { values: { [make.id]: "Motorola" } });
     record.markExported([kit.id], T4);
